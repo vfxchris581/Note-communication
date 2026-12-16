@@ -43,8 +43,8 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure
       - name: Stage
         run: |
-          VST3=$(find build -type d -name "Note Communication.vst3" -path "*VST3*" | head -1)
-          APP=$(find build -type d -name "Note Communication.app" -path "*Standalone*" | head -1)
+          VST3=$(find build -type d -name "Note Communication.vst3" -path "*/Release/VST3/*" | head -1)
+          APP=$(find build -type d -name "Note Communication.app" -path "*/Release/Standalone/*" | head -1)
           mkdir -p dmgroot
           cp -R "$VST3" dmgroot/
           cp -R "$APP" dmgroot/

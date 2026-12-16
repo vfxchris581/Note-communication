@@ -51,13 +51,13 @@ jobs:
         shell: bash
         run: |
           T=$(find build -name "NoteCommPluginTests" -type f -perm -u+x | head -1)
-          [ -z "$T" ] && T=$(find build -name "NoteCommPluginTests.exe" | head -1)
+          [ -z "$T" ] && T=$(find build -path "*Release*" -name "NoteCommPluginTests.exe" | head -1)
           RUN=""; [ "$RUNNER_OS" = "Linux" ] && RUN="xvfb-run -a"
           $RUN "$T" --screenshots screenshots
       - name: pluginval (strictness 5)
         shell: bash
         run: |
-          VST3=$(find build -type d -name "Note Communication.vst3" -path "*VST3*" | head -1)
+          VST3=$(find build -type d -name "Note Communication.vst3" -path "*/Release/VST3/*" | head -1)
           echo "VST3: $VST3"
           curl -sSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval }}"
           if [ "$RUNNER_OS" = "Windows" ]; then 7z x pluginval.zip -opluginval -y > /dev/null; else unzip -q -o pluginval.zip -d pluginval; fi

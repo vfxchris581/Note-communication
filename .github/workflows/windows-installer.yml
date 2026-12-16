@@ -43,8 +43,8 @@ jobs:
         shell: bash
         run: |
           mkdir -p stage/docs
-          cp -R "$(find build -type d -name 'Note Communication.vst3' -path '*VST3*' | head -1)" stage/
-          cp "$(find build -path '*Standalone*' -name 'Note Communication.exe' | head -1)" stage/
+          cp -R "$(find build -type d -name 'Note Communication.vst3' -path '*/Release/VST3/*' | head -1)" stage/
+          cp "$(find build -path '*/Release/Standalone/*' -name 'Note Communication.exe' | head -1)" stage/
           cp installer/windows/NoteCommunication.ico installer/NOTICES.txt stage/
           cp README.md CHANGELOG.md stage/docs/
           cp docs/*.md stage/docs/
