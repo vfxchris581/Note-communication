@@ -50,6 +50,13 @@ DrumGrid::DrumGrid(AppState& s) : state(s) {
     strength.setValue(100, juce::dontSendNotification);
     strength.setTooltip("Quantize strength (%)");
     quantizeBtn.onClick = [this] { quantizeSelection(); };
+    swingAmount.setSliderStyle(juce::Slider::LinearHorizontal);
+    swingAmount.setTextBoxStyle(juce::Slider::TextBoxRight, false, 40, 18);
+    swingAmount.setRange(50, 75, 1);
+    swingAmount.setValue(62, juce::dontSendNotification);
+    swingAmount.setTooltip("Swing amount (%): 50 = straight, 67 = triplet feel, 75 = dotted");
+    swingBtn.setTooltip("Swing the selected notes (or the whole section): every second grid step moves later");
+    swingBtn.onClick = [this] { swingSelection(); };
     humanizeBtn.onClick = [this] { humanizeSelection(); };
     velUp.onClick = [this] { velocityStep(8); };
     velDown.onClick = [this] { velocityStep(-8); };
@@ -59,7 +66,7 @@ DrumGrid::DrumGrid(AppState& s) : state(s) {
     allBtn.onClick = [this] { selectAll(); };
     undoBtn.onClick = [this] { state.undo.undo(); };
     redoBtn.onClick = [this] { state.undo.redo(); };
-    for (juce::Component* c : std::initializer_list<juce::Component*>{&gridBox, &lengthBox, &zoom, &strength, &quantizeBtn, &humanizeBtn,
+    for (juce::Component* c : std::initializer_list<juce::Component*>{&gridBox, &lengthBox, &zoom, &strength, &quantizeBtn, &humanizeBtn, &swingBtn, &swingAmount,
                                                                      &velUp, &velDown, &delBtn, &copyBtn, &pasteBtn, &allBtn,
                                                                      &undoBtn, &redoBtn})
         addAndMakeVisible(c);
@@ -131,6 +138,8 @@ void DrumGrid::resized() {
     place(zoom, 90);
     place(quantizeBtn, 70);
     place(strength, 90);
+    place(swingBtn, 54);
+    place(swingAmount, 90);
     place(humanizeBtn, 74);
     place(velDown, 46);
     place(velUp, 46);
@@ -503,6 +512,15 @@ void DrumGrid::paste() {
     auto sel = edit::paste(h, clipboard, at, sectionLength());
     commit("Paste", h, sel);
 }
+void DrumGrid::swingSelection() {
+    const auto* sec = section();
+    if (!sec) return;
+    auto h = sec->hits;
+    auto sel = effectiveSelection();
+    edit::swing(h, sel, gridStep(), swingAmount.getValue());
+    commit("Swing", h, {});
+}
+
 void DrumGrid::quantizeSelection() {
     const auto* sec = section();
     if (!sec) return;

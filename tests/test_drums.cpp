@@ -332,3 +332,35 @@ TEST("per-drum section settings survive a save") {
     for (int i = 0; i < kHatOpeningCount; ++i) { HatOpening f; CHECK(hatOpeningFromId(hatOpeningId(static_cast<HatOpening>(i)), f) && static_cast<int>(f) == i); }
     for (int i = 0; i < kHatFootCount; ++i) { HatFoot f; CHECK(hatFootFromId(hatFootId(static_cast<HatFoot>(i)), f) && static_cast<int>(f) == i); }
 }
+
+TEST("editor swing: off-beat grid notes move later; 50 % is straight, 67 % a triplet feel") {
+    std::vector<Hit> hits;
+    for (int i = 0; i < 8; ++i) {
+        Hit h;
+        h.tick = h.gridTick = i * kEighth;
+        h.art = Articulation::HiHatClosed;
+        h.velocity = h.baseVelocity = 90;
+        hits.push_back(h);
+    }
+    std::vector<size_t> all;
+    for (size_t i = 0; i < hits.size(); ++i) all.push_back(i);
+    auto straight = hits;
+    edit::swing(straight, all, kEighth, 50);
+    for (size_t i = 0; i < hits.size(); ++i) CHECK(straight[i].tick == hits[i].tick);
+    auto trip = hits;
+    edit::swing(trip, all, kEighth, 66.6667);
+    for (const auto& h : trip) {
+        const Tick inBeat = h.gridTick % kPPQ;
+        CHECK_MSG(inBeat == 0 || inBeat == 2 * kPPQ / 3, "swung to " << inBeat);
+        CHECK(h.tick == h.gridTick);
+    }
+    auto dotted = hits;
+    edit::swing(dotted, all, kEighth, 75);
+    for (const auto& h : dotted) CHECK(h.gridTick % kPPQ == 0 || h.gridTick % kPPQ == 3 * kPPQ / 4);
+    // Only the selected notes move.
+    auto part = hits;
+    edit::swing(part, {1}, kEighth, 66.6667);
+    int moved = 0;
+    for (const auto& h : part) moved += h.gridTick % kEighth != 0;
+    CHECK(moved == 1);
+}

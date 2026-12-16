@@ -118,6 +118,22 @@ void quantize(std::vector<Hit>& hits, const std::vector<size_t>& idx, Tick grid,
     dedupe(hits);
 }
 
+void swing(std::vector<Hit>& hits, const std::vector<size_t>& idx, Tick grid, double percent) {
+    if (grid <= 0) return;
+    const double pct = std::clamp(percent, 50.0, 75.0) / 100.0;
+    const Tick offset = static_cast<Tick>(std::llround(static_cast<double>(grid) * (2.0 * pct - 1.0)));
+    if (offset == 0) return;
+    for (size_t i : idx) {
+        if (i >= hits.size()) continue;
+        Hit& h = hits[i];
+        if ((h.flags & kFlagGrace) || h.gridTick % grid != 0 || (h.gridTick / grid) % 2 == 0) continue;
+        h.gridTick += offset;
+        h.tick += offset;
+        h.flags |= kFlagUser;
+    }
+    dedupe(hits);
+}
+
 void humanize(std::vector<Hit>& hits, const std::vector<size_t>& idx, const HumanizeContext& ctx) {
     std::vector<Hit> sel;
     for (size_t i : idx) if (i < hits.size()) sel.push_back(hits[i]);

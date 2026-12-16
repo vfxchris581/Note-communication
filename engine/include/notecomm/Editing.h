@@ -20,6 +20,9 @@ void scaleVelocity(std::vector<Hit>& hits, const std::vector<size_t>& indices, d
 void setLength(std::vector<Hit>& hits, const std::vector<size_t>& indices, int length);
 // Snap to grid with a strength of 0..1 (1 = hard quantize). Updates both grid and performed time.
 void quantize(std::vector<Hit>& hits, const std::vector<size_t>& indices, Tick grid, double strength);
+// Swing: every second grid step (the off-beat of each pair) moves later. percent = 50 is straight,
+// 66.7 is a triplet (2:1) swing, 75 is a dotted (3:1) swing. Only notes on the grid move.
+void swing(std::vector<Hit>& hits, const std::vector<size_t>& indices, Tick grid, double percent);
 // Re-run the humanizer on the selected notes only (others keep their timing and velocity).
 void humanize(std::vector<Hit>& hits, const std::vector<size_t>& indices, const HumanizeContext& ctx);
 // Clipboard: notes are stored relative to the earliest selected note.

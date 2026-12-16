@@ -233,7 +233,7 @@ bool NoteCommProcessor::humanizeFromHost(bool changed) {
 }
 
 void NoteCommProcessor::timerCallback() {
-    sampler.takeRetired();  // old sample kits are freed here, not on the audio thread
+    sampler.collect();      // old sample kits are freed here, not on the audio thread
     retirePlayback();       // and old playback data
     bool changed = false;
     if (!pushingParams && pullParamsIntoSettings()) changed = true;  // host automation

@@ -1,5 +1,7 @@
 #include "KitPlayer.h"
 
+#include <algorithm>
+
 #include <cmath>
 #include <map>
 
@@ -85,21 +87,28 @@ void KitPlayer::prepare(double sampleRate) {
 
 void KitPlayer::reset() { for (auto& v : voices) v.active = false; }
 
-void KitPlayer::setKit(std::shared_ptr<const LoadedKit> k) { std::atomic_store(&pending, std::move(k)); }
+void KitPlayer::setKit(std::shared_ptr<const LoadedKit> k) {
+    latest = k;
+    if (k) owned.push_back(k);
+    live.store(k.get(), std::memory_order_seq_cst);
+    collect();
+}
 
-std::shared_ptr<const LoadedKit> KitPlayer::takeRetired() { return std::atomic_exchange(&retired, std::shared_ptr<const LoadedKit>()); }
+void KitPlayer::collect() {
+    const auto* l = live.load(std::memory_order_seq_cst);
+    const auto* u = inUse.load(std::memory_order_seq_cst);
+    owned.erase(std::remove_if(owned.begin(), owned.end(), [&](const auto& k) { return k.get() != l && k.get() != u; }), owned.end());
+}
 
 void KitPlayer::beginBlock() {
-    auto p = std::atomic_load(&pending);
+    const LoadedKit* p = nullptr;
+    do {
+        p = live.load(std::memory_order_seq_cst);
+        inUse.store(p, std::memory_order_seq_cst);
+    } while (p != live.load(std::memory_order_seq_cst));
     if (p == current) return;
     for (auto& v : voices) v.active = false;  // voices point into the old kit's buffers
-    // Hand the old kit to the message thread for deallocation (never free audio on this thread).
-    auto old = std::move(current);
-    current = std::move(p);
-    if (old) {
-        auto prev = std::atomic_exchange(&retired, old);
-        (void)prev;  // if the UI has not collected the previous one yet, it is released here (rare)
-    }
+    current = p;
 }
 
 bool KitPlayer::canPlay(Articulation a) const {

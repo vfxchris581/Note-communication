@@ -7,6 +7,8 @@
 - **Your own patterns:** save the selected section as a pattern with a name and tags; they are stored in `Patterns/user-patterns.json` in the app-data folder, searchable alongside the factory ones, and can be deleted. Favorites are remembered.
 - Inserted patterns keep their notes, tempo and meter (as section overrides) and are locked so *Regenerate All* keeps them; the section before is rewritten so its fill leads in. Undo removes the pattern again.
 - Generation presets moved to the second tab of the same page.
+- **Swing** in the MIDI editor: 50 % (straight) to 75 % (dotted), 67 % = triplet feel, on the selected notes or the whole section, at the editor grid.
+- **Preview-kit samples are handed to the audio thread lock-free** (hazard pointer, freed on the message thread), like the playback data: no locks remain on the audio thread.
 - Command line: `notecomm patterns [words] [--genre --section --groove --meter --min-bpm --max-bpm]` and `notecomm pattern ID -o file.mid`.
 - Tests: library size and coverage (every genre >= 10 patterns, 13+ grooves, 4 skills, 4+ meters, 6+ blasts, 6+ kick patterns, 8+ fill styles), every factory pattern renders a valid playable part deterministically, user patterns round-trip with their notes, every search filter, inserting and replacing; plug-in tests for inserting and playing a pattern, undo, saving a user pattern to disk, favorites and deleting.
 

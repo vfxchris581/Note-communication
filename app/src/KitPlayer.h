@@ -29,15 +29,15 @@ std::shared_ptr<const LoadedKit> loadKit(const nc::SampleKitDef& def, juce::Audi
 class KitPlayer {
 public:
     void prepare(double sampleRate);
-    void setKit(std::shared_ptr<const LoadedKit> kit);           // any thread
-    std::shared_ptr<const LoadedKit> kit() const { return std::atomic_load(&pending); }
+    void setKit(std::shared_ptr<const LoadedKit> kit);           // message thread
+    std::shared_ptr<const LoadedKit> kit() const { return latest; }  // message thread
     bool canPlay(nc::Articulation a) const;                     // audio thread, after beginBlock()
     void beginBlock();                                           // audio thread: picks up a new kit
     void trigger(nc::Articulation a, int velocity, int offset); // audio thread
     void render(mix::DrumMixer& mixer, int num);  // each drum into its mixer channel
     void reset();
     float gain = 0.8f;
-    std::shared_ptr<const LoadedKit> takeRetired();              // message thread: release old kits there
+    void collect();  // message thread: frees kits the audio thread no longer uses (never freed on the audio thread)
 
 private:
     struct Voice {
@@ -55,9 +55,14 @@ private:
     void choke(nc::KitPiece piece, nc::Articulation except, double ms);
 
     double sr = 44100;
-    std::shared_ptr<const LoadedKit> pending;   // set by setKit (atomic access)
-    std::shared_ptr<const LoadedKit> current;   // audio thread only
-    std::shared_ptr<const LoadedKit> retired;   // atomic access
+    // Lock-free kit hand-over: the message thread owns every kit (owned) and publishes the newest
+    // in `live`; the audio thread announces the kit it plays from in `inUse` (a hazard pointer),
+    // so collect() never frees a kit that voices may still read.
+    std::vector<std::shared_ptr<const LoadedKit>> owned;  // message thread
+    std::shared_ptr<const LoadedKit> latest;               // message thread
+    std::atomic<const LoadedKit*> live{nullptr};
+    std::atomic<const LoadedKit*> inUse{nullptr};
+    const LoadedKit* current = nullptr;                    // audio thread only
     std::array<Voice, 64> voices{};
     std::array<std::array<int, 16>, nc::kArticulationCount> lastRR{};
     juce::Random rnd{77};

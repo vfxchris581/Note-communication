@@ -104,7 +104,7 @@ Every requirement of the project specification, with its current state. Updated 
 | Requirement | State |
 |---|---|
 | Lanes, velocity display, selection, drag, delete, duplicate (copy/paste), move, velocity, timing, quantize, grid resolution, preview | ✅ |
-| Swing | ⬜ |
+| Swing | ✅ | 50 % (straight) to 75 % (dotted), 67 % = triplet feel, on the selection or the whole section, any grid |
 
 ## 8. MIDI mapping
 
@@ -151,7 +151,7 @@ Every requirement of the project specification, with its current state. Updated 
 | Requirement | State | Notes |
 |---|---|---|
 | No allocation in the audio callback | ✅ | MIDI buffer reused; playback data handed over with a hazard pointer so it is never freed on the audio thread |
-| No audio-thread blocking | 🟡 | MIDI path is lock-free (playback hand-over, monitor ring). The preview-kit sample player still swaps its kit with `std::atomic_load` of a `shared_ptr`, which some standard libraries implement with a short lock; to be replaced the same way |
+| No audio-thread blocking | ✅ | No locks on the audio thread: playback data and preview-kit samples are handed over with hazard pointers and freed only on the message thread; the monitor feed is a lock-free ring |
 | Thread-safe parameter updates | ✅ | Parameters are read on the message thread; the audio thread only sees immutable playback data |
 | Reliable ordering, host sync, no stuck notes | ✅ | |
 | Fast double kick and blasts without missing events | ✅ | Tested up to the engine's tempo extremes |

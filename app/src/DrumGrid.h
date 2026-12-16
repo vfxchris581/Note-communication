@@ -45,6 +45,7 @@ private:
     void copySelection();
     void paste();
     void quantizeSelection();
+    void swingSelection();
     void humanizeSelection();
     void velocityStep(int delta);
     void applyLength(int ticks);
@@ -62,7 +63,8 @@ private:
 
     // Toolbar.
     juce::ComboBox gridBox, lengthBox;
-    juce::Slider zoom, strength;
+    juce::Slider zoom, strength, swingAmount;
+    juce::TextButton swingBtn{"Swing"};
     juce::TextButton quantizeBtn{"Quantize"}, humanizeBtn{"Humanize"}, velUp{"Vel +"}, velDown{"Vel -"},
         delBtn{"Delete"}, copyBtn{"Copy"}, pasteBtn{"Paste"}, allBtn{"Select All"}, undoBtn{"Undo"}, redoBtn{"Redo"};
 
