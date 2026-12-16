@@ -15,8 +15,8 @@ Every requirement of the project specification, with its current state. Updated 
 |---|---|---|
 | 1 | Engine and plug-in brought over from Metalidim 0.6 (DAW removed); humanization profiles and controls; the eleven-page interface; MIDI channel, MIDI monitor; lock-free playback hand-over and no allocation in the audio callback; CI for this repository | ✅ all tests pass on macOS, Windows and Linux in GitHub Actions; DMG and Windows installer built, installed and validated |
 | 2 | Per-drum hit control: hit generator, triple and single kicks, independent feet, hi-hat opening and foot patterns, choked stabs, rhythmic density | ✅ |
-| 3 | The six missing genres | ⬜ next |
-| 4 | Pattern library with search, filters, favorites and categories | ⬜ |
+| 3 | The six missing genres, with two new grooves (Shuffle, Bounce) | ✅ |
+| 4 | Pattern library with search, filters, favorites and categories | ⬜ next |
 
 ## 1. Platforms and distribution
 
@@ -37,7 +37,7 @@ Every requirement of the project specification, with its current state. Updated 
 |---|---|
 | Thrash, Death, Technical Death, Black, Progressive, Djent, Metalcore, Deathcore, Melodic Death, Groove, Heavy, Power, Doom, Industrial | ✅ each with its own groove, blast, kick and fill vocabulary, tempo range, feel and song form; style tests check genre signatures |
 | Grindcore, Hardcore | ✅ (extra) |
-| Sludge, Nu Metal, Symphonic, Speed, Traditional, Modern | ⬜ stage 3 |
+| Sludge, Nu Metal, Symphonic, Speed, Traditional, Modern | ✅ Sludge and Traditional use the new triplet *Shuffle* groove, Nu Metal the hip-hop *Bounce*; tests check each genre's vocabulary and that every new genre differs from all 21 others |
 
 ## 3. Real-time MIDI output
 
@@ -97,7 +97,7 @@ Every requirement of the project specification, with its current state. Updated 
 | Profiles: Tight Studio, Technical Metal, Aggressive Metal, Natural Live, Machine-Tight, Loose Human | ✅ tested to order from tight to loose |
 | Amount 0-100 % | ✅ 0 % is exactly the programmed part (test) |
 | Musically intelligent, not random | ✅ correlated drift, metric shaping, phrase-aware roll crescendos, limb order kept, deterministic |
-| All profiles valid in every genre | ✅ 16 genres x 6 profiles, every section checked playable |
+| All profiles valid in every genre | ✅ 22 genres x 6 profiles, every section checked playable |
 
 ## 7. MIDI editor
 

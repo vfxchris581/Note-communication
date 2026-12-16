@@ -24,7 +24,7 @@ namespace {
 struct PageText { const char* title; const char* subtitle; };
 const PageText kPageText[kPageCount] = {
     {"Main Beat Generator", "Tempo, meter, song length and how the drummer plays, then generate a song or a single part."},
-    {"Genre Selection", "Each genre has its own grooves, blasts, double bass, fills, tempo range and feel."},
+    {"Genre Selection", "22 genres, each with its own grooves, blasts, double bass, fills, tempo range, feel and song form."},
     {"Drum Control Center", "Every drum on its own: how much it is used, the kit, test hits, mute and solo."},
     {"Humanization", "Choose a drummer, set how human (0-100 %) and fine-tune timing, dynamics and technique."},
     {"MIDI Editor", "Every generated note. Select, move, add, delete, change velocity and timing, quantize."},
@@ -102,6 +102,12 @@ const char* genreBlurb(Genre g) {
         case Genre::MeloDeath: return "Double bass under melodic grooves, skank and blast sections, ride work.";
         case Genre::Grindcore: return "Short, fast and chaotic: hammer and bomb blasts, d-beat, sudden stops.";
         case Genre::Hardcore: return "D-beat and two-step grooves, crash-ride drive, breakdowns.";
+        case Genre::Sludge: return "Slow and swung: half-time shuffles, doom washes, heavy floor toms, feedback-length outros.";
+        case Genre::NuMetal: return "Hip-hop bounce: 16th hats, syncopated kicks, fat ghosted backbeat, drop-tuned breakdowns.";
+        case Genre::Symphonic: return "Driving double bass and gallops under the orchestra, big tom builds and crash stabs.";
+        case Genre::Speed: return "Flat-out skank and double-time drive, 16th single-kick runs, short snare fills.";
+        case Genre::Traditional: return "NWOBHM: straight 8ths, gallops, swung grooves, open hats, single-kick feel, tom fills.";
+        case Genre::Modern: return "Tight, edited and riff-locked: half-time, djent syncopation, double-bass bursts, breakdowns.";
         case Genre::Count: break;
     }
     return "";
@@ -125,7 +131,7 @@ public:
         grid = r.withTrimmedBottom(8);
     }
     juce::Rectangle<int> cell(int i) const {
-        const int cols = 4, rows = (kGenreCount + cols - 1) / cols;
+        const int cols = 5, rows = (kGenreCount + cols - 1) / cols;
         const int w = (grid.getWidth() - 8 * (cols - 1)) / cols, h = (grid.getHeight() - 8 * (rows - 1)) / rows;
         return {grid.getX() + (i % cols) * (w + 8), grid.getY() + (i / cols) * (h + 8), w, h};
     }

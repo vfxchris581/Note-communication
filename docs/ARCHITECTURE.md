@@ -23,6 +23,12 @@ tests/             unit + integration tests (engine)
 app/tests/         headless plugin tests (real processor and editor)
 ```
 
+## Genres and grooves
+
+22 genre profiles (`engine/src/Genre.cpp`) each give a tempo range, a weighted vocabulary of grooves, blasts, kick patterns, fills and time-keeping cymbals, a feel (snare lay-back, cymbal push, kick consistency, ghost tendency, tom preference) and a song form. Section types re-weight the vocabulary (breakdowns favour breakdown grooves, choruses double bass and crashes, intros toms and half-time...) and the performance controls steer it further.
+
+Grooves: straight beat, half-time, double-time, thrash skank, d-beat, double bass, gallop, blast (10 blast types), breakdown, djent syncopation, polyrhythm, doom, tom groove, **shuffle** (triplet feel: cymbal on the 1st and 3rd triplet partial, swung kick pickups, half-time snare below 100 BPM) and **bounce** (nu-metal: 16th hats, syncopated hip-hop kick figures, ghosted backbeat).
+
 ## Generation pipeline (per section)
 
 1. **Resolve the section style** deterministically from the section seed: groove, blast type, kick pattern, cymbal voice and rate, backbeat articulation, crash pairing, ghost density, and a **riff motif** (a 16th-note rhythm that breakdown, djent, syncopated and groove kicks lock to). Neighbouring sections can be resolved the same way, so a transition can, for example, build into a blast.

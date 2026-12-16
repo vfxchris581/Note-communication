@@ -136,6 +136,57 @@ std::vector<GenreProfile> buildProfiles() {
         K{0, 4, 1, 0, 0, 0, 1, 1, 2, 0.5, 3, 3, 0},
         F{0, 4, 4, 3, 0.5, 4, 0, 1, 0, 0, 4, 0, 1, 0},
         C{0, 4, 4, 2, 1, 5, 5, 2}, 0.2, 0.8, 2, 2, 0.5, core);
+    // ---- Added in 1.2: six more genres, two with grooves of their own (Shuffle, Bounce).
+    //                 Auto Str  Half Dbl  Skank DBt  DBass Gal  Blast Brk  Djnt Poly Doom Tom  Shuf Bnce
+    const std::vector<SectionTemplate> sludge = {{S::Intro, 8}, {S::Verse, 16}, {S::Chorus, 8}, {S::Verse, 16},
+                                                 {S::Bridge, 8}, {S::Breakdown, 8}, {S::Solo, 8}, {S::Chorus, 8},
+                                                 {S::Outro, 16}, {S::Ending, 1}};
+    const std::vector<SectionTemplate> nu = {{S::Intro, 4}, {S::Verse, 16}, {S::PreChorus, 8}, {S::Chorus, 16},
+                                             {S::Verse, 16}, {S::PreChorus, 8}, {S::Chorus, 16}, {S::Bridge, 8},
+                                             {S::Breakdown, 8}, {S::Chorus, 16}, {S::Ending, 1}};
+    const std::vector<SectionTemplate> symph = {{S::Intro, 8}, {S::Verse, 16}, {S::PreChorus, 8}, {S::Chorus, 16},
+                                                {S::Interlude, 8}, {S::Verse, 16}, {S::PreChorus, 8}, {S::Chorus, 16},
+                                                {S::Solo, 16}, {S::Bridge, 16}, {S::Chorus, 16}, {S::Outro, 8},
+                                                {S::Ending, 1}};
+    const std::vector<SectionTemplate> speed = {{S::Intro, 4}, {S::Verse, 16}, {S::Chorus, 8}, {S::Verse, 16},
+                                                {S::Chorus, 8}, {S::Solo, 16}, {S::Verse, 8}, {S::Chorus, 8},
+                                                {S::Outro, 4}, {S::Ending, 1}};
+    add(Genre::Sludge, 55, 110, 78, t44,
+        G{0, 2, 6, 0, 0, 0.5, 0.5, 0, 0.3, 3, 0, 0, 5, 2, 6, 0},
+        B{0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0},
+        K{0, 6, 1, 0, 1, 0, 1, 0, 1, 2, 3, 2, 0, 0, 3},
+        F{0, 3, 6, 0, 1, 2, 0.5, 4, 0, 0, 4, 0, 4, 0},
+        C{0, 3, 4, 3, 1, 3, 6, 1}, 0.45, 0.5, 12, -1, 0.85, sludge);
+    add(Genre::NuMetal, 85, 130, 100, t44,
+        G{0, 4, 4, 0, 0, 0, 0.5, 0, 0, 4, 2, 0, 0, 1, 0.5, 9},
+        B{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+        K{0, 6, 1, 0, 0, 0, 0, 0, 1, 1, 5, 3, 0, 0, 4},
+        F{0, 3, 4, 4, 0, 4, 0, 2, 1, 0, 3, 0, 2, 0},
+        C{0, 7, 4, 2, 2, 3, 3, 1}, 0.75, 0.7, 9, 0, 0.5, nu);
+    add(Genre::Symphonic, 100, 200, 150, t44,
+        G{0, 4, 4, 2, 1, 0, 8, 4, 1, 1, 0, 0.5, 1, 4, 0, 0},
+        B{0, 2, 1, 0, 0, 0, 0, 0, 1, 0, 0},
+        K{0, 2, 7, 1, 2, 0, 4, 2, 1, 2, 1, 2, 1, 1, 0},
+        F{0, 3, 7, 1, 3, 4, 2, 4, 1, 1, 5, 2, 5, 0},
+        C{0, 2, 3, 4, 3, 3, 7, 1}, 0.25, 0.88, 1, 1, 0.85, symph);
+    add(Genre::Speed, 180, 270, 220, t44,
+        G{0, 3, 0.5, 6, 7, 2, 3, 4, 0.3, 0, 0, 0, 0, 0, 0, 0},
+        B{0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+        K{0, 2, 6, 0, 1, 0, 4, 1, 2, 1, 1, 1, 0.5, 0, 2},
+        F{0, 5, 4, 2, 2, 6, 1, 1, 0.5, 0, 2, 0, 1, 0},
+        C{0, 4, 5, 3, 2, 1, 5, 0}, 0.2, 0.7, 0, 3, 0.5, speed);
+    add(Genre::Traditional, 100, 190, 140, t44,
+        G{0, 7, 2, 1, 1.5, 0, 1, 5, 0, 0, 0, 0, 0.5, 1, 3, 0},
+        B{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+        K{0, 4, 2, 0, 0.5, 0, 5, 2, 2, 0.5, 1, 1, 0, 0, 4},
+        F{0, 4, 7, 0, 0.5, 4, 0, 3, 0, 0, 2, 0, 3, 0},
+        C{0, 5, 4, 5, 1, 0.3, 4, 0}, 0.45, 0.5, 5, 0, 0.75, classic);
+    add(Genre::Modern, 110, 200, 150, t44,
+        G{0, 2, 6, 3, 1, 0.5, 5, 1, 2, 5, 5, 3, 0, 0.5, 0, 1},
+        B{0, 2, 1, 2, 2, 1, 1, 0, 1, 1, 2},
+        K{0, 2, 4, 3, 2, 1, 1, 1, 0, 4, 7, 4, 3, 2, 0},
+        F{0, 1, 3, 3, 3, 3, 4, 3, 4, 2, 4, 3, 4, 0},
+        C{0, 2, 2, 3, 4, 5, 2, 5}, 0.3, 0.97, 2, 0, 0.6, core);
     return p;
 }
 }  // namespace

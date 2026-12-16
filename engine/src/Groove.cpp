@@ -359,6 +359,93 @@ void renderGroove(BarContext& c, Tick from, Tick to, Rng& rng, Sink& s) {
             }
             return;
         }
+        case GS::Shuffle: {
+            // Triplet feel: the time-keeping hand plays the 1st and 3rd partial of each beat's
+            // triplet ("swung 8ths"); kick on the strong beats with swung "let" pickups; snare on
+            // the backbeats, or on 3 only (half-time shuffle) at slow tempos. Ghosts on the
+            // swung partial before the backbeat.
+            const Tick third = kPPQ / 3;
+            const bool half = c.bpm < 100;
+            const Articulation base = cymbalArticulation(c, st.cymbal);
+            const bool isHat = base == Articulation::HiHatClosed || base == Articulation::HiHatTight;
+            for (Tick beat = c.barStart; beat < c.barEnd(); beat += kPPQ) {
+                for (Tick off : {Tick(0), 2 * third}) {
+                    const Tick t = beat + off;
+                    if (t < from || t >= to || t >= c.barEnd()) continue;
+                    const bool on = off == 0;
+                    Articulation a = base;
+                    if (isHat && !on && c.variation > 0 && t + third >= c.barEnd()) a = Articulation::HiHatOpen;
+                    s.add(t, a, on ? 100 : 78, Limb::RightHand, on && t == c.barStart ? kFlagDownbeat : kFlagNone);
+                }
+            }
+            const std::vector<Tick> snares = half ? std::vector<Tick>{m.halfTimeSnare()} : m.backbeats();
+            addBackbeats(c, snares, from, to, s, half ? 122 : 116);
+            for (size_t i = 0; i < m.pulses().size(); ++i) {
+                const Tick p = m.pulses()[i];
+                bool isSnare = false;
+                for (Tick sp : snares) isSnare |= sp == p;
+                if (isSnare) continue;
+                if (i % 2 == 0 || cx > 0.5) {
+                    const Tick t = c.barStart + p;
+                    if (t >= from && t < to) s.add(t, Articulation::Kick, i == 0 ? 116 : 106, Limb::RightFoot, kFlagAccent);
+                }
+            }
+            // Swung pickups: kick on the "let" (last triplet partial) before a strong beat.
+            for (size_t i = 1; i < m.pulses().size(); ++i) {
+                const Tick t = c.barStart + m.pulses()[i] - third;
+                if (t < from || t >= to) continue;
+                bool beforeSnare = false;
+                for (Tick sp : snares) beforeSnare |= sp == m.pulses()[i];
+                if (!beforeSnare && rng.chance(0.25 + 0.5 * cx * c.ctl.density * 2.0)) s.add(t, Articulation::Kick, 98, Limb::RightFoot, kFlagNone);
+            }
+            if (c.hum.ghostNotes && st.ghostDensity > 0)
+                for (Tick sp : snares) {
+                    const Tick t = c.barStart + sp - third;
+                    if (t >= from && t < to && t > c.barStart && rng.chance(0.3 * st.ghostDensity))
+                        s.add(t, Articulation::SnareGhost, 36 + rng.range(0, 10), Limb::LeftHand, kFlagGhost);
+                }
+            if (!isHat) hatFootOnBackbeats(c, from, to, s);
+            return;
+        }
+        case GS::Bounce: {
+            // Hip-hop bounce: 16th hats (8ths when the cymbal activity is low) with an open hat on
+            // the "and" of the last beat every other bar, a syncopated kick figure and a fat
+            // backbeat with ghost notes around it.
+            const int rate = defaultRate(c, c.ctl.cymbalActivity > 0.45 ? 4 : 2);
+            renderCymbalLine(c, st.cymbal, rate, from, to, rng, s);
+            if (cymbalArticulation(c, st.cymbal) == Articulation::HiHatClosed && c.barIndex % 2 == 1) {
+                const Tick t = c.barEnd() - kEighth;
+                if (t >= from && t < to)
+                    for (auto& h : s.hits())
+                        if (h.gridTick == t && h.limb == Limb::RightHand) { h.art = Articulation::HiHatOpen; h.flags |= kFlagAccent; }
+            }
+            addBackbeats(c, m.backbeats(), from, to, s, 120);
+            // Two figures (per 16 steps); the busier one with more complexity or density.
+            static const char* figA = "K..KS..K.KK.S...";
+            static const char* figB = "K.K.S..KK.K.S.K.";
+            const char* fig = (cx + c.ctl.density) * 0.5 > 0.55 ? figB : figA;
+            const int steps = m.sixteenthsPerBar();
+            Tick last = -kPPQ;
+            for (int i = 0; i < steps; ++i) {
+                const Tick t = c.barStart + i * kSixteenth;
+                if (t < from || t >= to || fig[i % 16] != 'K') continue;
+                const Tick pos = t - c.barStart;
+                bool onSnare = false;
+                for (Tick sp : m.backbeats()) onSnare |= sp == pos;
+                if (onSnare) continue;
+                // Adjacent 16th kicks: second foot if there is one, otherwise skip the second.
+                const Limb lead = c.kit->doublePedal ? c.leadFoot() : Limb::RightFoot;
+                Limb f = lead;
+                if (t - last == kSixteenth) {
+                    if (!c.kit->doublePedal && !c.feasible(kSixteenth, 1, c.limits.footPerSec)) continue;
+                    if (c.kit->doublePedal) f = lead == Limb::RightFoot ? Limb::LeftFoot : Limb::RightFoot;
+                }
+                s.add(t, Articulation::Kick, pos % kPPQ == 0 ? 116 : 106, f, pos == 0 ? kFlagAccent : kFlagNone);
+                last = t;
+            }
+            addGhosts(c, m.backbeats(), from, to, rng, s);
+            return;
+        }
         case GS::TomGroove: {
             const Articulation floor = substitute(c, Articulation::FloorTom1);
             const Articulation high = substitute(c, Articulation::Tom2);

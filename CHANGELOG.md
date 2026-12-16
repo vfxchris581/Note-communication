@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.2.0 — six more genres (stage 3)
+
+- **Sludge Metal** (55-110 BPM): half-time and swung shuffles, doom washes, breakdowns, heavy floor-tom fills, long outros; snare far behind the beat.
+- **Nu Metal** (85-130 BPM): the new **Bounce** groove (16th hats with an open hat every other bar, syncopated hip-hop kick figures, fat ghosted backbeat), half-time choruses, breakdowns; no blasts.
+- **Symphonic Metal** (100-200 BPM): driving double bass and gallops, tom builds, cymbal stabs and long-form songs with interludes.
+- **Speed Metal** (180-270 BPM): skank and double-time drive, 16th kicks, short snare fills, pushed cymbals.
+- **Traditional Metal** (100-190 BPM): straight 8ths and gallops, the new **Shuffle** groove, single-kick feel, open hats, tom fills; no blasts or breakdowns.
+- **Modern Metal** (110-200 BPM): half-time, djent syncopation, polyrhythmic cymbals, double-bass bursts, breakdowns, machine-flat kicks.
+- **Shuffle groove** (any genre): triplet-feel hi-hat or ride, kicks on the strong beats with swung pickups, backbeat (half-time snare on 3 below 100 BPM), ghost notes on the swung partial.
+- **Bounce groove** (any genre).
+- Genre Selection page: five columns for the 22 genres.
+- Tests: each new genre's vocabulary over full songs; every new genre differs from all other genres; the shuffle and bounce grooves; 264 full songs across all genres in the integration suite.
+
 ## 1.1.0 — per-drum hit control (stage 2)
 
 - **Hit generator** (Drum Control Center): pick any drum or cymbal, how many hits (1-64), spacing (1/4 to 1/32 triplet), start bar/beat/16th, velocity, accents every N, crescendo or decrescendo, and feet/hands (alternate from either side, right only, left only). The hits go into the selected section and play from the next time the playhead reaches them, without stopping.

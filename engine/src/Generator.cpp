@@ -47,7 +47,8 @@ PerformanceControls controlsFor(const Song& song, size_t i) {
 
 bool isHeavyGenre(Genre g) {
     return g == Genre::Death || g == Genre::TechDeath || g == Genre::Deathcore || g == Genre::Grindcore ||
-           g == Genre::Metalcore || g == Genre::Groove || g == Genre::Thrash || g == Genre::Djent;
+           g == Genre::Metalcore || g == Genre::Groove || g == Genre::Thrash || g == Genre::Djent || g == Genre::Modern ||
+           g == Genre::Sludge || g == Genre::NuMetal;
 }
 
 }  // namespace
@@ -120,6 +121,8 @@ SectionStyle detail::resolveSectionStyle(const Song& song, size_t i) {
             case GS::Doom: mul(CymbalVoice::HiHatClosed, 0.3); mul(CymbalVoice::Crash, 2); mul(CymbalVoice::Ride, 1.5); break;
             case GS::Djent: case GS::Polyrhythm: mul(CymbalVoice::RideBell, 2); mul(CymbalVoice::China, 2); mul(CymbalVoice::Stack, 2); break;
             case GS::ThrashSkank: mul(CymbalVoice::Ride, 1.4); mul(CymbalVoice::Crash, 1.4); break;
+            case GS::Shuffle: mul(CymbalVoice::Ride, 2); mul(CymbalVoice::HiHatOpen, 1.6); mul(CymbalVoice::China, 0.3); mul(CymbalVoice::Stack, 0.2); break;
+            case GS::Bounce: mul(CymbalVoice::HiHatClosed, 4); mul(CymbalVoice::Crash, 0.3); mul(CymbalVoice::China, 0.4); mul(CymbalVoice::Stack, 0.2); break;
             default: break;
         }
         if (sec.type == SectionType::Breakdown) { mul(CymbalVoice::HiHatClosed, 0.1); mul(CymbalVoice::China, 3); mul(CymbalVoice::Crash, 2); mul(CymbalVoice::Stack, 2); }
@@ -178,6 +181,7 @@ GrooveFeel feelFor(const GenreProfile& prof, GrooveStyle g) {
     double lay = prof.snareLayBackMs;
     if (g == GrooveStyle::HalfTime || g == GrooveStyle::Doom || g == GrooveStyle::Breakdown) lay *= 1.5;
     if (g == GrooveStyle::Blast || g == GrooveStyle::ThrashSkank) lay *= 0.15;
+    if (g == GrooveStyle::Shuffle || g == GrooveStyle::Bounce) lay *= 1.3;  // behind-the-beat swagger
     f.snareMs = lay;
     f.cymbalMs = -prof.cymbalPushMs;
     f.kickMs = 0;
@@ -359,7 +363,8 @@ void Generator::generateSection(Song& song, size_t si) {
 
             // Small phrase variations on non-fill bars: kick pickup into the next bar.
             if (fp.length == 0 && c.variation >= 2 && st.groove != GrooveStyle::Blast && barRng.chance(0.3 + 0.5 * ctl.grooveComplexity)) {
-                Tick t = c.barEnd() - kSixteenth;
+                // In a shuffle the pickup is swung: the last triplet partial, not a straight 16th.
+                Tick t = c.barEnd() - (st.groove == GrooveStyle::Shuffle ? kPPQ / 3 : kSixteenth);
                 bool busy = false;
                 for (const auto& h : hits) if (h.gridTick == t && h.art == Articulation::Kick) busy = true;
                 if (!busy) sink.add(t, Articulation::Kick, 100, c.kit->doublePedal ? c.takeFoot() : Limb::RightFoot, kFlagNone);

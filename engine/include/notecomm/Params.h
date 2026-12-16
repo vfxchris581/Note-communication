@@ -9,7 +9,8 @@ namespace nc {
 
 enum class Genre : uint8_t {
     HeavyMetal, Thrash, Death, TechDeath, Progressive, Metalcore, Deathcore, Black, Power,
-    Groove, Djent, Industrial, Doom, MeloDeath, Grindcore, Hardcore, Count
+    Groove, Djent, Industrial, Doom, MeloDeath, Grindcore, Hardcore,
+    Sludge, NuMetal, Symphonic, Speed, Traditional, Modern, Count
 };
 constexpr int kGenreCount = static_cast<int>(Genre::Count);
 const char* genreId(Genre g);
@@ -39,6 +40,8 @@ enum class GrooveStyle : uint8_t {
     Polyrhythm,       // cymbal grouping against the meter
     Doom,             // slow half-time with washes
     TomGroove,        // tribal floor-tom groove
+    Shuffle,          // triplet (swung) feel: sludge, traditional, doom
+    Bounce,           // hip-hop syncopated kick and snare with 16th hats: nu metal
     Count
 };
 constexpr int kGrooveStyleCount = static_cast<int>(GrooveStyle::Count);

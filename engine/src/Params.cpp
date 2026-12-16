@@ -11,20 +11,23 @@ bool lookup(const char* const (&ids)[N], const std::string& s, E& out) {
 }
 
 const char* const kGenreIds[] = {"heavy", "thrash", "death", "techdeath", "prog", "metalcore", "deathcore", "black",
-                                 "power", "groove", "djent", "industrial", "doom", "melodeath", "grind", "hardcore"};
+                                 "power", "groove", "djent", "industrial", "doom", "melodeath", "grind", "hardcore",
+                                 "sludge", "numetal", "symphonic", "speed", "traditional", "modern"};
 const char* const kGenreNames[] = {"Heavy Metal", "Thrash Metal", "Death Metal", "Technical Death Metal",
                                    "Progressive Metal", "Metalcore", "Deathcore", "Black Metal", "Power Metal",
                                    "Groove Metal", "Djent", "Industrial Metal", "Doom Metal", "Melodic Death Metal",
-                                   "Grindcore", "Hardcore"};
+                                   "Grindcore", "Hardcore", "Sludge Metal", "Nu Metal", "Symphonic Metal", "Speed Metal",
+                                   "Traditional Metal", "Modern Metal"};
 const char* const kSectionIds[] = {"intro", "verse", "prechorus", "chorus", "bridge", "breakdown", "solo",
                                    "interlude", "outro", "ending"};
 const char* const kSectionNames[] = {"Intro", "Verse", "Pre-Chorus", "Chorus", "Bridge", "Breakdown", "Solo",
                                      "Interlude", "Outro", "Ending"};
 const char* const kGrooveIds[] = {"auto", "straight", "halftime", "doubletime", "skank", "dbeat", "doublebass",
-                                  "gallop", "blast", "breakdown", "djent", "polyrhythm", "doom", "tomgroove"};
+                                  "gallop", "blast", "breakdown", "djent", "polyrhythm", "doom", "tomgroove", "shuffle",
+                                  "bounce"};
 const char* const kGrooveNames[] = {"Auto", "Straight Beat", "Half-Time", "Double-Time", "Thrash Skank", "D-Beat",
                                     "Double Bass", "Gallop", "Blast Beat", "Breakdown", "Djent Syncopation",
-                                    "Polyrhythm", "Doom", "Tom Groove"};
+                                    "Polyrhythm", "Doom", "Tom Groove", "Shuffle", "Bounce"};
 const char* const kBlastIds[] = {"auto", "traditional", "alternate", "bomb", "gravity", "hyper", "kick_snare",
                                  "snare_led", "cymbal_led", "hammer", "technical"};
 const char* const kBlastNames[] = {"Auto", "Traditional", "Alternate", "Bomb Blast", "Gravity Blast", "Hyper Blast",
@@ -52,6 +55,16 @@ const char* const kFillNames[] = {"Auto", "Snare Roll", "Tom Run", "Kick/Snare L
                                   "16th-Note Fill", "32nd-Note Fill", "Triplet Fill", "Technical", "Blast Transition",
                                   "Cymbal Stabs", "Progressive", "Tom Combination", "Ending"};
 }  // namespace
+
+static_assert(sizeof(kGenreIds) / sizeof(kGenreIds[0]) == kGenreCount, "genre ids");
+static_assert(sizeof(kGenreNames) / sizeof(kGenreNames[0]) == kGenreCount, "genre names");
+static_assert(sizeof(kGrooveIds) / sizeof(kGrooveIds[0]) == kGrooveStyleCount, "groove ids");
+static_assert(sizeof(kGrooveNames) / sizeof(kGrooveNames[0]) == kGrooveStyleCount, "groove names");
+static_assert(sizeof(kKickIds) / sizeof(kKickIds[0]) == kKickPatternCount, "kick ids");
+static_assert(sizeof(kKickNames) / sizeof(kKickNames[0]) == kKickPatternCount, "kick names");
+static_assert(sizeof(kFootIds) / sizeof(kFootIds[0]) == kFootPatternCount, "foot ids");
+static_assert(sizeof(kHatOpenIds) / sizeof(kHatOpenIds[0]) == kHatOpeningCount, "hat opening ids");
+static_assert(sizeof(kHatFootIds) / sizeof(kHatFootIds[0]) == kHatFootCount, "hat foot ids");
 
 const char* genreId(Genre g) { return kGenreIds[static_cast<int>(g)]; }
 const char* genreName(Genre g) { return kGenreNames[static_cast<int>(g)]; }
