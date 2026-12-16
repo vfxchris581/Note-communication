@@ -1,0 +1,27 @@
+cmake_minimum_required(VERSION 3.22)
+# One version for every platform and artefact: edit the VERSION file.
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" NOTECOMM_VERSION_FILE LIMIT_COUNT 1)
+project(NoteCommunication VERSION ${NOTECOMM_VERSION_FILE} LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release)
+endif()
+
+option(NOTECOMM_BUILD_TESTS "Build unit and integration tests" ON)
+option(NOTECOMM_BUILD_CLI "Build the command-line generator" ON)
+option(NOTECOMM_BUILD_APP "Build the VST3 plugin and standalone application (downloads JUCE)" OFF)
+
+add_subdirectory(engine)
+if(NOTECOMM_BUILD_CLI)
+  add_subdirectory(cli)
+endif()
+if(NOTECOMM_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()
+if(NOTECOMM_BUILD_APP)
+  add_subdirectory(app)
+endif()

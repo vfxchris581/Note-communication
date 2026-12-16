@@ -1,0 +1,61 @@
+name: Tests
+
+# Engine, command-line tool and unit/integration tests on macOS, Windows and Linux, plus the
+# plug-in tests (real processor and editor, headless) on Linux with screenshots of every page.
+# The macOS, Windows and VST3 workflows run the plug-in tests on their platforms too.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: Engine + CLI (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNOTECOMM_BUILD_TESTS=ON -DNOTECOMM_BUILD_CLI=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+  plugin-linux:
+    name: Plug-in tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libxcomposite-dev libgl1-mesa-dev libfreetype-dev libfontconfig1-dev xvfb
+      - name: Cache JUCE
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-8.0.4-${{ runner.os }}
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNOTECOMM_BUILD_APP=ON -DNOTECOMM_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Test (engine, CLI, plug-in)
+        run: xvfb-run -a ctest --test-dir build -C Release --output-on-failure
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-linux
+          path: build/screenshots
+          if-no-files-found: ignore

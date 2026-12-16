@@ -1,0 +1,104 @@
+name: Windows installer
+
+# Builds the VST3 and the standalone application for Windows 10/11 x64, runs every test, signs
+# when a certificate is configured, builds the Inno Setup installer, then installs it silently,
+# checks the files are in place, validates the installed VST3 with pluginval and uninstalls.
+#
+# Optional repository secrets (see docs/SIGNING.md): WINDOWS_CERTIFICATE_PFX (base64),
+# WINDOWS_CERTIFICATE_PASSWORD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: Windows installer (x64)
+    runs-on: windows-latest
+    env:
+      HAS_CERT: ${{ secrets.WINDOWS_CERTIFICATE_PFX != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        shell: bash
+        run: echo "version=$(head -1 VERSION | tr -d '[:space:]')" >> $GITHUB_OUTPUT
+      - name: Cache JUCE
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-8.0.4-${{ runner.os }}-${{ runner.arch }}
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNOTECOMM_BUILD_APP=ON -DNOTECOMM_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Test (engine, CLI, plug-in)
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Stage
+        shell: bash
+        run: |
+          mkdir -p stage/docs
+          cp -R "$(find build -type d -name 'Note Communication.vst3' -path '*VST3*' | head -1)" stage/
+          cp "$(find build -path '*Standalone*' -name 'Note Communication.exe' | head -1)" stage/
+          cp installer/windows/NoteCommunication.ico installer/NOTICES.txt stage/
+          cp README.md CHANGELOG.md stage/docs/
+          cp docs/*.md stage/docs/
+          ls -R stage | head -40
+      - name: Sign binaries
+        if: env.HAS_CERT == 'true'
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("cert.pfx", [Convert]::FromBase64String("${{ secrets.WINDOWS_CERTIFICATE_PFX }}"))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
+          & $signtool sign /f cert.pfx /p "${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "stage\Note Communication.exe"
+          Get-ChildItem "stage\Note Communication.vst3" -Recurse -Filter *.vst3 -File | ForEach-Object { & $signtool sign /f cert.pfx /p "${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $_.FullName }
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc /DAppVersion=${{ steps.v.outputs.version }} /DStage="$PWD\stage" /O"$PWD\out" installer\windows\NoteCommunication.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Get-ChildItem out
+      - name: Sign installer
+        if: env.HAS_CERT == 'true'
+        shell: pwsh
+        run: |
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Select-Object -Last 1
+          & $signtool sign /f cert.pfx /p "${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 (Get-ChildItem out\*.exe).FullName
+          Remove-Item cert.pfx
+      - name: Test the installer (install, validate, uninstall)
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem out\NoteCommunication-*-Windows-Setup.exe).FullName
+          Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/COMPONENTS=vst3,app","/LOG=install.log" -Wait
+          $exe = "C:\Program Files\Note Communication\Note Communication.exe"
+          $vst3 = "C:\Program Files\Common Files\VST3\Note Communication.vst3"
+          if (-not (Test-Path $exe)) { Get-Content install.log; throw "Standalone application was not installed" }
+          if (-not (Test-Path "$vst3\Contents\x86_64-win\Note Communication.vst3")) { Get-Content install.log; throw "VST3 was not installed in Common Files\VST3" }
+          Invoke-WebRequest -Uri "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip" -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval -Force
+          & .\pluginval\pluginval.exe --strictness-level 5 --validate-in-process --timeout-ms 600000 --validate "$vst3"
+          if ($LASTEXITCODE -ne 0) { throw "pluginval failed on the installed VST3" }
+          Start-Process "C:\Program Files\Note Communication\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
+          Start-Sleep -Seconds 3
+          if (Test-Path $exe) { throw "Uninstall left the application behind" }
+          if (Test-Path $vst3) { throw "Uninstall left the VST3 behind" }
+          Write-Host "Install, validate and uninstall: OK"
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoteCommunication-Windows-installer
+          path: out/NoteCommunication-*-Windows-Setup.exe
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-install-log
+          path: install.log
+          if-no-files-found: ignore

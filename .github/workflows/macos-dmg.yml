@@ -1,0 +1,111 @@
+name: macOS DMG
+
+# Builds "Note Communication.vst3" and "Note Communication.app" (standalone) as universal binaries
+# (Apple Silicon + Intel), runs every test, signs (Developer ID when the secrets below exist,
+# otherwise ad-hoc), notarizes when credentials exist, builds the DMG and validates the VST3
+# copied out of the mounted DMG with pluginval.
+#
+# Optional repository secrets for a signed and notarized build (see docs/SIGNING.md):
+#   MACOS_CERTIFICATE_P12 (base64), MACOS_CERTIFICATE_PASSWORD, MACOS_SIGN_IDENTITY,
+#   APPLE_ID, APPLE_TEAM_ID, APPLE_APP_PASSWORD
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  dmg:
+    name: macOS DMG (universal)
+    runs-on: macos-15-intel
+    env:
+      HAS_CERT: ${{ secrets.MACOS_CERTIFICATE_P12 != '' }}
+      HAS_NOTARY: ${{ secrets.APPLE_ID != '' && secrets.APPLE_APP_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: v
+        run: echo "version=$(head -1 VERSION | tr -d '[:space:]')" >> $GITHUB_OUTPUT
+      - name: Cache JUCE
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-8.0.4-${{ runner.os }}-${{ runner.arch }}
+      - name: Configure (universal, macOS 10.15+)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNOTECOMM_BUILD_APP=ON -DNOTECOMM_BUILD_TESTS=ON '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Test (engine, CLI, plug-in)
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Stage
+        run: |
+          VST3=$(find build -type d -name "Note Communication.vst3" -path "*VST3*" | head -1)
+          APP=$(find build -type d -name "Note Communication.app" -path "*Standalone*" | head -1)
+          mkdir -p dmgroot
+          cp -R "$VST3" dmgroot/
+          cp -R "$APP" dmgroot/
+          cp installer/macos/Install.txt installer/NOTICES.txt dmgroot/
+          ln -s /Applications dmgroot/Applications
+          ln -s /Library/Audio/Plug-Ins/VST3 "dmgroot/VST3 Plug-Ins"
+          for BIN in "dmgroot/Note Communication.vst3/Contents/MacOS/Note Communication" "dmgroot/Note Communication.app/Contents/MacOS/Note Communication"; do
+            lipo -info "$BIN"
+            lipo -info "$BIN" | grep -q arm64
+            lipo -info "$BIN" | grep -q x86_64
+          done
+      - name: Import signing certificate
+        if: env.HAS_CERT == 'true'
+        env:
+          P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          P12_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          echo "$P12" | base64 --decode > cert.p12
+          security create-keychain -p ci build.keychain
+          security default-keychain -s build.keychain
+          security unlock-keychain -p ci build.keychain
+          security import cert.p12 -k build.keychain -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k ci build.keychain
+          rm cert.p12
+      - name: Sign
+        env:
+          IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          if [ "$HAS_CERT" = "true" ]; then ID="$IDENTITY"; OPTS="--options runtime --timestamp"; else ID="-"; OPTS=""; fi
+          codesign --force --deep $OPTS --sign "$ID" "dmgroot/Note Communication.vst3"
+          codesign --force --deep $OPTS --sign "$ID" "dmgroot/Note Communication.app"
+          codesign --verify --deep --strict --verbose=2 "dmgroot/Note Communication.vst3"
+          codesign --verify --deep --strict --verbose=2 "dmgroot/Note Communication.app"
+          if [ "$HAS_CERT" != "true" ]; then echo "::warning::No signing certificate configured: the DMG is ad-hoc signed and not notarized (see docs/SIGNING.md)."; fi
+      - name: Build DMG
+        run: |
+          DMG="NoteCommunication-${{ steps.v.outputs.version }}-macOS.dmg"
+          hdiutil create -volname "Note Communication ${{ steps.v.outputs.version }}" -srcfolder dmgroot -ov -format UDZO "$DMG"
+          if [ "$HAS_CERT" = "true" ]; then codesign --force --sign "${{ secrets.MACOS_SIGN_IDENTITY }}" --timestamp "$DMG"; fi
+          echo "DMG=$DMG" >> $GITHUB_ENV
+      - name: Notarize
+        if: env.HAS_CERT == 'true' && env.HAS_NOTARY == 'true'
+        run: |
+          xcrun notarytool submit "$DMG" --apple-id "${{ secrets.APPLE_ID }}" --team-id "${{ secrets.APPLE_TEAM_ID }}" \
+            --password "${{ secrets.APPLE_APP_PASSWORD }}" --wait
+          xcrun stapler staple "$DMG"
+          xcrun stapler validate "$DMG"
+      - name: Test the DMG (mount, install to the VST3 folder, validate)
+        run: |
+          MNT=$(mktemp -d)
+          hdiutil attach "$DMG" -mountpoint "$MNT" -nobrowse -readonly
+          test -d "$MNT/Note Communication.vst3" && test -d "$MNT/Note Communication.app" && test -L "$MNT/Applications" && test -L "$MNT/VST3 Plug-Ins"
+          mkdir -p ~/Library/Audio/Plug-Ins/VST3
+          cp -R "$MNT/Note Communication.vst3" ~/Library/Audio/Plug-Ins/VST3/
+          hdiutil detach "$MNT"
+          curl -sSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip"
+          unzip -q -o pluginval.zip -d pluginval
+          pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process --timeout-ms 600000 \
+            --validate ~/Library/Audio/Plug-Ins/VST3/"Note Communication.vst3"
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoteCommunication-macOS-dmg
+          path: ${{ env.DMG }}

@@ -1,0 +1,77 @@
+name: VST3 validation
+
+# Builds the VST3 on macOS, Windows and Linux, runs the plug-in tests and validates the plug-in
+# with Tracktion's pluginval at strictness 5 (scan, instantiate, state, parameters, buses,
+# processing at many sample rates and block sizes, threading).
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: VST3 (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-15-intel
+            pluginval: pluginval_macOS.zip
+          - name: Windows
+            os: windows-latest
+            pluginval: pluginval_Windows.zip
+          - name: Linux
+            os: ubuntu-latest
+            pluginval: pluginval_Linux.zip
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev \
+            libxcomposite-dev libgl1-mesa-dev libfreetype-dev libfontconfig1-dev xvfb
+      - name: Cache JUCE
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-8.0.4-${{ runner.os }}-${{ runner.arch }}
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DNOTECOMM_BUILD_APP=ON -DNOTECOMM_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel 4 --target NoteCommunication_VST3 NoteCommPluginTests
+      - name: Plug-in tests
+        shell: bash
+        run: |
+          T=$(find build -name "NoteCommPluginTests" -type f -perm -u+x | head -1)
+          [ -z "$T" ] && T=$(find build -name "NoteCommPluginTests.exe" | head -1)
+          RUN=""; [ "$RUNNER_OS" = "Linux" ] && RUN="xvfb-run -a"
+          $RUN "$T" --screenshots screenshots
+      - name: pluginval (strictness 5)
+        shell: bash
+        run: |
+          VST3=$(find build -type d -name "Note Communication.vst3" -path "*VST3*" | head -1)
+          echo "VST3: $VST3"
+          curl -sSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/latest/download/${{ matrix.pluginval }}"
+          if [ "$RUNNER_OS" = "Windows" ]; then 7z x pluginval.zip -opluginval -y > /dev/null; else unzip -q -o pluginval.zip -d pluginval; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then PV=pluginval/pluginval.app/Contents/MacOS/pluginval
+          elif [ "$RUNNER_OS" = "Windows" ]; then PV=pluginval/pluginval.exe
+          else PV=pluginval/pluginval; chmod +x $PV; fi
+          ARGS="--strictness-level 5 --validate-in-process --output-dir pluginval-logs --timeout-ms 600000"
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a $PV $ARGS --validate "$VST3"; else $PV $ARGS --validate "$VST3"; fi
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vst3-validation-${{ matrix.name }}
+          path: |
+            pluginval-logs
+            screenshots
+          if-no-files-found: ignore
