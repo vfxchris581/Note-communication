@@ -46,6 +46,11 @@ public:
     std::atomic<bool> internalPlaying{false};
     std::atomic<bool> loopSelection{false};
     std::atomic<bool> followHost{true};
+    // Follow an external MIDI clock on the MIDI input (Start / Stop / Continue / Song Position /
+    // 24 clocks per quarter note), e.g. the standalone app slaved to a hardware sequencer or DAW.
+    std::atomic<bool> followMidiClock{false};
+    std::atomic<double> clockBpm{0};          // measured tempo of the incoming clock (UI)
+    std::atomic<bool> clockRunning{false};    // after Start/Continue, until Stop (UI)
     std::atomic<bool> previewKit{true};      // audio preview on/off
     std::atomic<bool> useSampleKit{false};   // false = built-in synth kit, true = the loaded sample kit
     std::atomic<bool> fillGapsWithSynth{true};
@@ -108,6 +113,12 @@ private:
     void previewTrigger(nc::Articulation a, int velocity, int offset);
     double sampleRate = 44100;
     double internalPos = 0;   // fractional ticks: no drift from rounding per block
+    // MIDI clock follower state (audio thread).
+    int64_t samplesElapsed = 0;
+    int64_t lastClockSample = -1, clockAnchorSample = 0;
+    double clockAnchorPpq = 0, clockTempo = 0;
+    bool clockRolling = false, clockJumped = false, clockAwaitPulse = false;
+    nc::Tick clockLastTick = -1;
     nc::Tick lastEnd = -1;
     bool wasPlaying = false;
     std::array<int, 128> activeNotes{};

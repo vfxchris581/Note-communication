@@ -678,6 +678,10 @@ public:
         tempo.onClick = [this] { proc.syncTempoFromHost = tempo.getToggleState(); };
         loop.setButtonText("Loop the selected section");
         loop.onClick = [this] { proc.loopSelection = loop.getToggleState(); };
+        clock.setButtonText("Follow external MIDI clock (MIDI input)");
+        clock.setTooltip("Start, stop, continue, locate and keep time with a MIDI clock arriving on the MIDI input "
+                         "(a hardware sequencer, drum machine or another DAW)");
+        clock.onClick = [this] { proc.followMidiClock = clock.getToggleState(); };
         for (int c = 1; c <= 16; ++c) channel.addItem("Channel " + juce::String(c) + (c == 10 ? "  (GM drums)" : ""), c);
         channel.setTooltip("MIDI channel of every note sent (and exported). Most drum instruments listen on all channels or on 10.");
         channel.onChange = [this] { if (!refreshing && channel.getSelectedId() > 0) proc.state.setMidiChannel(channel.getSelectedId()); };
@@ -703,7 +707,7 @@ public:
                  "DAWs differ in how they route VST3 MIDI output. When live routing is not available, "
                  "drag and drop (MIDI Export page) works everywhere. Details: docs/DAW_GUIDE.md.",
                  12.0f);
-        for (juce::Component* c : std::initializer_list<juce::Component*>{&midiOut, &follow, &tempo, &loop, &channel, &mapBox, &channelLabel,
+        for (juce::Component* c : std::initializer_list<juce::Component*>{&midiOut, &follow, &tempo, &loop, &clock, &channel, &mapBox, &channelLabel,
                                                                          &mapLabel, &status, &guide, &monitor})
             addAndMakeVisible(c);
         follow.setVisible(!proc.isStandalone());
@@ -720,6 +724,7 @@ public:
         follow.setToggleState(proc.followHost.load(), juce::dontSendNotification);
         tempo.setToggleState(proc.syncTempoFromHost.load(), juce::dontSendNotification);
         loop.setToggleState(proc.loopSelection.load(), juce::dontSendNotification);
+        clock.setToggleState(proc.followMidiClock.load(), juce::dontSendNotification);
         refreshStatus();
     }
     void refresh() {
@@ -746,6 +751,9 @@ public:
                                      : juce::String("no tempo received yet"))
               << (proc.hostPlaying.load() ? ", playing" : ", stopped") << "\n";
         }
+        if (proc.followMidiClock.load())
+            s << "MIDI clock: " << (proc.clockBpm.load() > 0 ? juce::String(proc.clockBpm.load(), 1) + " BPM" : juce::String("no clock yet"))
+              << (proc.clockRunning.load() ? ", running" : ", stopped") << "\n";
         s << "Output: " << (proc.midiOut.load() ? "on" : "OFF") << ", channel " << proc.state.map.channel << ", map " << juce::String(proc.state.map.name);
         status.setText(s, juce::dontSendNotification);
     }
@@ -759,12 +767,13 @@ public:
         auto left = r.removeFromLeft(420);
         r.removeFromLeft(10);
         monitor.setBounds(r);
-        optionsArea = left.removeFromTop(300);
+        optionsArea = left.removeFromTop(336);
         auto o = optionsArea.reduced(12, 8).withTrimmedTop(24);
         midiOut.setBounds(o.removeFromTop(26));
         if (follow.isVisible()) follow.setBounds(o.removeFromTop(26));
         if (tempo.isVisible()) tempo.setBounds(o.removeFromTop(26));
         loop.setBounds(o.removeFromTop(26));
+        clock.setBounds(o.removeFromTop(26));
         o.removeFromTop(6);
         auto ch = o.removeFromTop(26);
         channelLabel.setBounds(ch.removeFromLeft(100));
@@ -783,7 +792,7 @@ public:
 private:
     NoteCommProcessor& proc;
     MidiMonitor monitor;
-    juce::ToggleButton midiOut, follow, tempo, loop;
+    juce::ToggleButton midiOut, follow, tempo, loop, clock;
     juce::ComboBox channel, mapBox;
     juce::Label channelLabel, mapLabel, status, guide;
     std::vector<DrumMap> maps;

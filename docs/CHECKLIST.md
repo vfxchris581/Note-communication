@@ -55,7 +55,7 @@ Every requirement of the project specification, with its current state. Updated 
 | MIDI channel selection | ✅ | 1-16, saved with the DAW project (test); notes sounding on the old channel are ended on it |
 | MIDI output monitoring | ✅ | Monitor page and activity light; test checks every sent note is recorded |
 | DAW tempo and transport sync | ✅ | Host PPQ, tempo changes, loop, locate (tests) |
-| External MIDI clock input (standalone) | ⬜ | The plug-in follows the DAW directly; the standalone has its own transport |
+| External MIDI clock input | ✅ | *Follow external MIDI clock* (MIDI Routing page): Start, Stop, Continue, Song Position Pointer, 24 ppq with measured tempo; plug-in test: kicks follow a 120 BPM clock within 4 ms. Not yet tried with real hardware 👤 |
 | Note-on / note-off handling, no stuck notes | ✅ | All-notes-off on stop, locate, loop wrap, song end and channel change (tests) |
 | Correct timestamps and buffer scheduling | ✅ | |
 | Works in DAWs that route VST3 MIDI output | 👤 | See [DAW_GUIDE.md](DAW_GUIDE.md). Not yet checked by a person in any DAW |

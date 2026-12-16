@@ -42,6 +42,8 @@ Ableton Live's support for MIDI coming out of a plugin is limited. The reliable 
 ## The standalone application
 The standalone app plays the same generator without a DAW. Choose its MIDI output in the audio/MIDI settings (IAC Driver on macOS, loopMIDI on Windows, a hardware port, or a drum instrument that accepts MIDI input), then press Play.
 
+To slave it to a hardware sequencer, drum machine or another program, choose that device as the MIDI **input** and turn on *Follow external MIDI clock* on the MIDI Routing page: Start, Stop, Continue and Song Position Pointer control playback and the clock sets the tempo.
+
 ## Saving
 Everything is saved inside the DAW project: the generated song, your edits, the drum map, mute/solo, sync options and parameters. Projects can also be saved as `.mdm` files (Project menu) and opened in the plug-in or the standalone application.
 

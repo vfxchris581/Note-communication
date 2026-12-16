@@ -311,7 +311,50 @@ void NoteCommProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     const int64_t start = pendingStart.exchange(-1);
     if (start >= 0) { allNotesOff(out, 0, outCh); internalPos = static_cast<double>(start); lastEnd = -1; }
 
-    const bool useHost = followHost.load() && hostRolling && !isStandalone();
+    // External MIDI clock: anchor the position on every clock pulse, interpolate between pulses
+    // with the measured tempo, never run ahead of the next pulse.
+    bool useClock = false;
+    Tick clockA = 0, clockB = 0;
+    if (followMidiClock.load()) {
+        for (const auto m : midi) {
+            const auto msg = m.getMessage();
+            const int64_t t = samplesElapsed + m.samplePosition;
+            // After Start / Continue / Song Position the next clock pulse is that position (MIDI spec).
+            if (msg.isMidiStart()) { clockRolling = true; clockAnchorPpq = 0; clockAnchorSample = t; clockJumped = true; clockAwaitPulse = true; }
+            else if (msg.isMidiContinue()) { clockRolling = true; clockAnchorSample = t; clockAwaitPulse = true; }
+            else if (msg.isMidiStop()) { clockRolling = false; }
+            else if (msg.isSongPositionPointer()) { clockAnchorPpq = msg.getSongPositionPointerMidiBeat() * 0.25; clockAnchorSample = t; clockJumped = true; clockAwaitPulse = true; }
+            else if (msg.isMidiClock()) {
+                if (lastClockSample >= 0 && t > lastClockSample) {
+                    const double inst = 60.0 * sampleRate / (static_cast<double>(t - lastClockSample) * 24.0);
+                    if (inst > 20 && inst < 400) clockTempo = clockTempo > 0 ? clockTempo * 0.8 + inst * 0.2 : inst;
+                }
+                lastClockSample = t;
+                if (clockRolling) {
+                    if (!clockAwaitPulse) clockAnchorPpq += 1.0 / 24.0;
+                    clockAwaitPulse = false;
+                    clockAnchorSample = t;
+                }
+            }
+        }
+        clockBpm = clockTempo;
+        clockRunning = clockRolling;
+        if (clockRolling && clockTempo > 0 && !clockAwaitPulse) {
+            const int64_t endSample = samplesElapsed + n;
+            const double ahead = static_cast<double>(endSample - clockAnchorSample) / sampleRate * clockTempo / 60.0;
+            const double endPpq = clockAnchorPpq + juce::jlimit(0.0, 1.0 / 24.0, ahead);
+            clockB = static_cast<Tick>(std::floor(endPpq * kPPQ));
+            clockA = (clockLastTick < 0 || clockJumped || clockLastTick > clockB) ? static_cast<Tick>(std::floor(clockAnchorPpq * kPPQ)) : clockLastTick;
+            if (clockA > clockB) clockA = clockB;
+            clockJumped = false;  // a locate is consumed by the first block that plays after it
+            clockLastTick = clockB;
+            useClock = true;
+        } else {
+            clockLastTick = -1;
+        }
+    }
+
+    const bool useHost = (followHost.load() && hostRolling && !isStandalone()) || useClock;
     const bool rolling = useHost || internalPlaying.load();
     if (!rolling) {
         if (wasPlaying) { allNotesOff(out, 0, outCh); lastEnd = -1; }
@@ -322,8 +365,8 @@ void NoteCommProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
         Tick a, b;
         if (useHost) {
             const double tickPerSample = (bpm > 0 ? bpm : 120) / 60.0 * kPPQ / sampleRate;
-            a = static_cast<Tick>(std::floor(hostPpq * kPPQ));
-            b = static_cast<Tick>(std::floor(hostPpq * kPPQ + tickPerSample * n));
+            a = useClock ? clockA : static_cast<Tick>(std::floor(hostPpq * kPPQ));
+            b = useClock ? clockB : static_cast<Tick>(std::floor(hostPpq * kPPQ + tickPerSample * n));
             if (loop) {
                 // Map the host timeline onto the looped section.
                 const Tick len = pd->loopEnd - pd->loopStart;
@@ -387,9 +430,12 @@ void NoteCommProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     }
 
     // Pass incoming MIDI through (e.g. to audition the mapped drum library from a keyboard).
+    // Clock and transport messages are consumed when following the clock (no feedback loops).
     for (const auto m : midi) {
-        out.addEvent(m.getMessage(), m.samplePosition);
         const auto msg = m.getMessage();
+        if (followMidiClock.load() && (msg.isMidiClock() || msg.isMidiStart() || msg.isMidiStop() || msg.isMidiContinue() || msg.isSongPositionPointer()))
+            continue;
+        out.addEvent(msg, m.samplePosition);
         if (msg.isNoteOn() && previewKit.load()) {
             const int ai = pd ? pd->articulationOf[static_cast<size_t>(msg.getNoteNumber())] : -1;
             if (ai >= 0) previewTrigger(static_cast<Articulation>(ai), msg.getVelocity(), m.samplePosition);
@@ -398,6 +444,7 @@ void NoteCommProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::Mid
     midi.clear();
     midi.addEvents(out, 0, -1, 0);
     out.clear();
+    samplesElapsed += n;
     if (previewKit.load()) {
         const float vol = params.getRawParameterValue("previewVolume")->load();
         synth.gain = vol;
@@ -437,6 +484,7 @@ void NoteCommProcessor::getStateInformation(juce::MemoryBlock& dest) {
     j["selectedSection"] = state.selectedSection;
     j["loop"] = loopSelection.load();
     j["followHost"] = followHost.load();
+    j["followMidiClock"] = followMidiClock.load();
     j["previewKit"] = previewKit.load();
     j["useSampleKit"] = useSampleKit.load();
     j["fillGaps"] = fillGapsWithSynth.load();
@@ -472,6 +520,7 @@ void NoteCommProcessor::setStateInformation(const void* data, int size) {
         state.selectedSection = j["selectedSection"].integer(0);
         loopSelection = j["loop"].boolean(false);
         followHost = j["followHost"].boolean(true);
+        followMidiClock = j["followMidiClock"].boolean(false);
         previewKit = j["previewKit"].boolean(true);
         fillGapsWithSynth = j["fillGaps"].boolean(true);
         if (j.has("mixer")) mixer.fromJson(j["mixer"]);

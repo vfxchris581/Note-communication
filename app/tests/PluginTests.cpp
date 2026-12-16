@@ -654,6 +654,67 @@ int main(int argc, char** argv) {
         EXPECT(gone, "deleted pattern stays deleted");
     }
 
+    // 6d. External MIDI clock: Start + 24 clocks per quarter at 120 BPM drive playback; notes land
+    //     where the clock says; Stop silences; Song Position Pointer locates.
+    {
+        NoteCommProcessor p;
+        p.state.generateSingleGroove(SectionType::Verse, 4);
+        p.state.perform("clear", [](Song& s) { s.sections[0].hits.clear(); });
+        edit::HitRun run;  // a kick on every beat of 4 bars
+        run.art = Articulation::Kick;
+        run.count = 16;
+        run.spacing = kPPQ;
+        p.state.perform("kicks", [&](Song& s) { edit::addRun(s.sections[0].hits, run, p.state.song.sectionLength(0)); });
+        p.rebuildPlayback();
+        p.prepareToPlay(sr, block);
+        p.followHost = false;
+        p.followMidiClock = true;
+        const double clockBpm = 120.0;
+        const double samplesPerClock = sr * 60.0 / clockBpm / 24.0;
+        double nextClock = 0;
+        int64_t sample = 0;
+        std::vector<int64_t> kickAt;
+        const int kick = p.state.map.noteFor(Articulation::Kick);
+        auto runFor = [&](double seconds, bool clocks, std::vector<juce::MidiMessage> atStart = {}) {
+            juce::AudioBuffer<float> buf(2, block);
+            const int blocks = static_cast<int>(seconds * sr / block);
+            for (int k = 0; k < blocks; ++k) {
+                juce::MidiBuffer midi;
+                if (k == 0) for (auto& m : atStart) midi.addEvent(m, 0);
+                while (clocks && nextClock < static_cast<double>(sample + block)) {
+                    const int pos = juce::jmax(0, static_cast<int>(nextClock - static_cast<double>(sample)));
+                    midi.addEvent(juce::MidiMessage::midiClock(), juce::jmin(block - 1, juce::jmax(1, pos)));
+                    nextClock += samplesPerClock;
+                }
+                p.processBlock(buf, midi);
+                for (const auto m : midi)
+                    if (m.getMessage().isNoteOn() && m.getMessage().getNoteNumber() == kick) kickAt.push_back(sample + m.samplePosition);
+                sample += block;
+            }
+        };
+        runFor(0.5, true);  // clock running, no Start yet: nothing plays
+        EXPECT(kickAt.empty(), "nothing plays before Start");
+        nextClock = static_cast<double>(sample) + 10;
+        const int64_t startSample = sample + 10;
+        runFor(2.05, true, {juce::MidiMessage::midiStart()});
+        EXPECT(std::abs(p.clockBpm.load() - 120.0) < 1.0, "clock tempo measured (" << p.clockBpm.load() << " BPM)");
+        EXPECT(kickAt.size() == 5, "Start + 2 s of clock at 120 BPM plays the kicks on beats 1-5 (" << kickAt.size() << ")");
+        bool onTime = kickAt.size() == 5;
+        for (size_t i = 0; i < kickAt.size(); ++i) {
+            const double expect = static_cast<double>(startSample) + static_cast<double>(i) * sr * 0.5;
+            onTime &= std::abs(static_cast<double>(kickAt[i]) - expect) < sr * 0.004;
+        }
+        EXPECT(onTime, "kicks follow the clock within 4 ms");
+        const size_t before = kickAt.size();
+        runFor(1.0, false, {juce::MidiMessage::midiStop()});
+        EXPECT(kickAt.size() == before, "Stop silences the output");
+        // Song position pointer to beat 13 (16th 48), then Continue.
+        nextClock = static_cast<double>(sample) + 10;
+        runFor(0.3, true, {juce::MidiMessage::songPositionPointer(48), juce::MidiMessage::midiContinue()});
+        EXPECT(kickAt.size() == before + 1, "Song Position + Continue plays from the new position (" << kickAt.size() - before << ")");
+        EXPECT(p.playheadTick.load() >= 12 * kPPQ && p.playheadTick.load() < 13 * kPPQ, "playhead located to beat 13 (" << p.playheadTick.load() << ")");
+    }
+
     // Waits (dispatching messages) until `cond` holds or `ms` pass; slow CI machines need longer.
     auto waitFor = [](const std::function<bool()>& cond, int ms = 5000) {
         const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(ms);
