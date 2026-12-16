@@ -17,6 +17,8 @@ Every requirement of the project specification, with its current state. Updated 
 | 2 | Per-drum hit control: hit generator, triple and single kicks, independent feet, hi-hat opening and foot patterns, choked stabs, rhythmic density | ✅ |
 | 3 | The six missing genres, with two new grooves (Shuffle, Bounce) | ✅ |
 | 4 | Pattern library (367 original factory patterns) with search, filters, favorites, categories and user patterns | ✅ |
+| 5 | Remaining gaps: swing in the editor, external MIDI clock, lock-free preview-kit hand-over | ✅ |
+| Next | Needs you: trying it in your DAWs and drum libraries (👤 rows), signing certificates, publishing a release (push a `v1.3.0` tag) | 👤 |
 
 ## 1. Platforms and distribution
 
