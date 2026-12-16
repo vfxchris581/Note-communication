@@ -16,7 +16,7 @@ Every requirement of the project specification, with its current state. Updated 
 | 1 | Engine and plug-in brought over from Metalidim 0.6 (DAW removed); humanization profiles and controls; the eleven-page interface; MIDI channel, MIDI monitor; lock-free playback hand-over and no allocation in the audio callback; CI for this repository | ✅ all tests pass on macOS, Windows and Linux in GitHub Actions; DMG and Windows installer built, installed and validated |
 | 2 | Per-drum hit control: hit generator, triple and single kicks, independent feet, hi-hat opening and foot patterns, choked stabs, rhythmic density | ✅ |
 | 3 | The six missing genres, with two new grooves (Shuffle, Bounce) | ✅ |
-| 4 | Pattern library with search, filters, favorites and categories | ⬜ next |
+| 4 | Pattern library (367 original factory patterns) with search, filters, favorites, categories and user patterns | ✅ |
 
 ## 1. Platforms and distribution
 
@@ -142,9 +142,9 @@ Every requirement of the project specification, with its current state. Updated 
 
 | Requirement | State |
 |---|---|
-| Save, load, search user presets | ✅ |
-| Library of original professionally programmed patterns, organized by genre/BPM/meter/difficulty/section/groove/technique | ⬜ stage 4 |
-| Filtering, favorites, categories | ⬜ stage 4 |
+| Save, load, search user presets | ✅ (second tab of the Preset & Pattern Browser) |
+| Library of original patterns, organized by genre/BPM/meter/difficulty/section/groove/technique | ✅ 367 factory patterns written by the engine from per-genre recipes; every one checked playable |
+| Filtering, favorites, categories | ✅ word search, 7 filters, favorites, factory/mine; save your own patterns from any section |
 
 ## 13. Performance and audio engineering
 

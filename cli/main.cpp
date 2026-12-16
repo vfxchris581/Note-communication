@@ -12,6 +12,7 @@
 #include "notecomm/Genre.h"
 #include "notecomm/Meter.h"
 #include "notecomm/Midi.h"
+#include "notecomm/PatternLibrary.h"
 #include "notecomm/Project.h"
 #include "notecomm/Song.h"
 
@@ -70,6 +71,8 @@ USAGE
   notecomm  analyze  file.mid [--map ID|file.mdmap] [--skill LEVEL]
   notecomm  show     --project song.mdm
   notecomm  tab      --project song.mdm --section INDEX [--from-bar N] [--bars N]
+  notecomm  patterns [words] [--genre ID --section ID --groove ID --meter 7/8 --min-bpm N --max-bpm N]
+  notecomm  pattern  ID -o file.mid [--map ID]       write one factory pattern
   notecomm  list     genres|grooves|blasts|kicks|feet|hat-open|hat-foot|fills|cymbals|maps|ops|sections
   notecomm  map      export ID -o file.mdmap | validate file.mdmap | show ID
   notecomm  preset   save --name NAME -o file.mdmpreset [settings]
@@ -245,6 +248,38 @@ int run(const Args& a) {
         if (a.has("project")) { saveProject(a.get("project"), song); std::cout << "saved project " << a.get("project") << "\n"; }
         if (a.has("out")) writeMidiFile(song, mapFrom(a), exportFrom(a), a.get("out"));
         return 0;
+    }
+
+    if (cmd == "patterns") {
+        // Search the factory pattern library: words + optional --genre --section --groove --meter N/D --min-bpm --max-bpm.
+        PatternQuery q;
+        for (const auto& w : a.positional) q.text += w + " ";
+        if (a.has("genre")) { Genre g; if (!genreFromId(a.get("genre"), g)) throw std::runtime_error("unknown genre"); q.genre = static_cast<int>(g); }
+        if (a.has("section")) { SectionType t; if (!sectionTypeFromId(a.get("section"), t)) throw std::runtime_error("unknown section"); q.section = static_cast<int>(t); }
+        if (a.has("groove")) { GrooveStyle g; if (!grooveStyleFromId(a.get("groove"), g)) throw std::runtime_error("unknown groove"); q.groove = static_cast<int>(g); }
+        if (a.has("meter")) { const auto m = a.get("meter"); const auto sl = m.find('/'); q.meterNum = std::atoi(m.c_str()); q.meterDen = sl == std::string::npos ? 4 : std::atoi(m.c_str() + sl + 1); }
+        q.bpmMin = a.num("min-bpm", 0);
+        q.bpmMax = a.num("max-bpm", 1000);
+        const auto& lib = factoryPatterns();
+        const auto r = searchPatterns(lib, q);
+        for (size_t i : r)
+            std::cout << lib[i].id << "\t" << lib[i].name << "\t" << static_cast<int>(lib[i].bpm) << " BPM\t" << lib[i].timeSig.num << "/"
+                      << lib[i].timeSig.den << "\t" << lib[i].bars << " bars\t" << skillName(lib[i].skill) << "\n";
+        std::cout << r.size() << " of " << lib.size() << " patterns\n";
+        return 0;
+    }
+
+    if (cmd == "pattern") {
+        // Write one factory pattern as MIDI: notecomm pattern ID -o file.mid [--map ID]
+        if (a.positional.empty()) throw std::runtime_error("pattern needs an id (see: notecomm patterns)");
+        for (const auto& p : factoryPatterns()) {
+            if (p.id != a.positional[0]) continue;
+            Song song = patternSong(p, settingsFrom(a));
+            printSong(song);
+            if (a.has("out")) writeMidiFile(song, mapFrom(a), exportFrom(a), a.get("out"));
+            return 0;
+        }
+        throw std::runtime_error("no pattern with id " + a.positional[0]);
     }
 
     if (cmd == "groove") {

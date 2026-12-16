@@ -16,6 +16,8 @@
 #include "Timeline.h"
 #include "notecomm/Editing.h"
 #include "notecomm/Genre.h"
+#include "notecomm/Midi.h"
+#include "notecomm/PatternLibrary.h"
 
 using namespace nc;
 
@@ -31,7 +33,7 @@ const PageText kPageText[kPageCount] = {
     {"MIDI Routing", "Where the MIDI goes: output on/off, channel, DAW sync, and a live monitor of every note sent."},
     {"Song Arranger", "Build the song from sections. Drag to reorder, right-click to insert, duplicate or regenerate."},
     {"MIDI Mapping", "Which MIDI note plays each sound in your drum library. Presets, custom maps, import and export."},
-    {"Preset Browser", "Your saved generation settings. Search, load, save and delete."},
+    {"Preset & Pattern Browser", "A library of original patterns for every genre, your own patterns and favorites, and generation presets."},
     {"MIDI Export", "Standard MIDI files (type 0 or 1), whole song or parts, single or split drum tracks, or drag into the DAW."},
     {"Settings", "The preview kit you hear in the plug-in (built-in or your samples) and its mixer."},
 };
@@ -906,10 +908,10 @@ private:
     MappingEditor editor;
 };
 
-// ================================================================== 9. Preset Browser
-class PresetPage : public Page, private juce::ListBoxModel, private juce::ChangeListener {
+// ================================================================== 9. Presets and patterns
+class PresetBrowser : public juce::Component, private juce::ListBoxModel, private juce::ChangeListener {
 public:
-    explicit PresetPage(AppState& s) : Page(PageId::Presets), state(s) {
+    explicit PresetBrowser(AppState& s) : state(s) {
         search.setTextToShowWhenEmpty("Search presets...", theme::textDim);
         search.onTextChange = [this] { rebuild(); };
         list.setModel(this);
@@ -933,7 +935,7 @@ public:
         state.addChangeListener(this);
         rebuild();
     }
-    ~PresetPage() override { state.removeChangeListener(this); }
+    ~PresetBrowser() override { state.removeChangeListener(this); }
     void changeListenerCallback(juce::ChangeBroadcaster*) override { rebuild(); }
     void rebuild() {
         names.clear();
@@ -968,7 +970,6 @@ public:
         }), true);
     }
     void paint(juce::Graphics& g) override {
-        Page::paint(g);
         card(g, listArea, "MY PRESETS");
         if (names.isEmpty()) {
             g.setColour(theme::textDim);
@@ -979,7 +980,7 @@ public:
         }
     }
     void resized() override {
-        auto r = content();
+        auto r = getLocalBounds();
         auto side = r.removeFromRight(300);
         r.removeFromRight(10);
         search.setBounds(r.removeFromTop(30));
@@ -1003,6 +1004,308 @@ private:
     juce::TextButton load{"Load Selected"}, save{"Save Current Settings..."}, del{"Delete Selected"};
     juce::Label info;
     juce::Rectangle<int> listArea;
+};
+
+
+// The pattern library: filters on the left, results in the middle, the chosen pattern on the
+// right with a drawing of its notes and what to do with it.
+class PatternBrowser : public juce::Component, private juce::ListBoxModel, private juce::ChangeListener {
+public:
+    explicit PatternBrowser(NoteCommProcessor& p) : proc(p), state(p.state) {
+        search.setTextToShowWhenEmpty("Search: blast, gallop, 7/8, fill, nu metal...", theme::textDim);
+        search.onTextChange = [this] { rebuild(); };
+        auto fillCombo = [this](juce::ComboBox& c, const juce::String& any, int n, std::function<juce::String(int)> name) {
+            c.addItem(any, 1);
+            for (int i = 0; i < n; ++i) c.addItem(name(i), i + 2);
+            c.setSelectedId(1, juce::dontSendNotification);
+            c.onChange = [this] { rebuild(); };
+        };
+        fillCombo(genre, "Any genre", kGenreCount, [](int i) { return juce::String(genreName(static_cast<Genre>(i))); });
+        fillCombo(section, "Any section", kSectionTypeCount - 1, [](int i) { return juce::String(sectionTypeName(static_cast<SectionType>(i))); });
+        fillCombo(groove, "Any groove", kGrooveStyleCount - 1, [](int i) { return juce::String(grooveStyleName(static_cast<GrooveStyle>(i + 1))); });
+        fillCombo(skill, "Any difficulty", 4, [](int i) { return juce::String(skillName(static_cast<SkillLevel>(i))); });
+        fillCombo(meter, "Any meter", 6, [](int i) { const char* m[] = {"4/4", "3/4", "5/4", "6/8", "7/8", "12/8"}; return juce::String(m[i]); });
+        fillCombo(source, "Factory and mine", 2, [](int i) { return juce::String(i == 0 ? "Factory only" : "My patterns only"); });
+        for (auto* sl : {&bpmMin, &bpmMax}) {
+            sl->setSliderStyle(juce::Slider::IncDecButtons);
+            sl->setTextBoxStyle(juce::Slider::TextBoxLeft, false, 44, 22);
+            sl->setRange(40, 300, 5);
+            sl->onValueChange = [this] { rebuild(); };
+        }
+        bpmMin.setValue(40, juce::dontSendNotification);
+        bpmMax.setValue(300, juce::dontSendNotification);
+        favOnly.setButtonText("Favorites only");
+        favOnly.onClick = [this] { rebuild(); };
+        clear.onClick = [this] {
+            search.clear();
+            for (auto* c : {&genre, &section, &groove, &skill, &meter, &source}) c->setSelectedId(1, juce::dontSendNotification);
+            bpmMin.setValue(40, juce::dontSendNotification);
+            bpmMax.setValue(300, juce::dontSendNotification);
+            favOnly.setToggleState(false, juce::dontSendNotification);
+            rebuild();
+        };
+        const char* labelsText[] = {"Genre", "Section", "Groove", "Difficulty", "Meter", "Tempo from", "Tempo to", "Source"};
+        for (const char* t : labelsText) { auto* l = labels.add(new juce::Label(t, t)); dimLabel(*l, t, 11.5f); addAndMakeVisible(l); }
+        list.setModel(this);
+        list.setRowHeight(26);
+        list.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
+        insert.setColour(juce::TextButton::buttonColourId, theme::accent);
+        insert.onClick = [this] { if (auto* pat = chosen()) state.insertPattern(*pat, false); };
+        insert.setTooltip("Add the pattern as a new section after the selected one (locked, with its own tempo and meter)");
+        replace.onClick = [this] { if (auto* pat = chosen()) state.insertPattern(*pat, true); };
+        replace.setTooltip("Put the pattern in place of the selected section");
+        audition.onClick = [this] {
+            auto* pat = chosen();
+            if (!pat) return;
+            state.insertPattern(*pat, false);
+            proc.loopSelection = true;
+            if (state.hasSection()) proc.play(state.song.sectionStart(static_cast<size_t>(state.selectedSection)));
+        };
+        audition.setTooltip("Insert the pattern, loop it and play it now (Undo removes it again)");
+        fav.onClick = [this] { if (auto* pat = chosen()) state.setFavorite(pat->id, !state.favoritePatterns.count(pat->id)); };
+        exportBtn.onClick = [this] { exportChosen(); };
+        exportBtn.setTooltip("Save the pattern as a Standard MIDI File with the current drum map");
+        saveMine.onClick = [this] { saveSelectedSection(); };
+        saveMine.setTooltip("Save the song's selected section as one of your patterns");
+        delMine.onClick = [this] { if (auto* pat = chosen(); pat && pat->user) state.deleteUserPattern(pat->id); };
+        dimLabel(count, "", 11.5f);
+        dimLabel(details, "", 12.0f);
+        title.setFont(juce::FontOptions(15.0f, juce::Font::bold));
+        title.setColour(juce::Label::textColourId, theme::text);
+        for (juce::Component* c : std::initializer_list<juce::Component*>{&search, &genre, &section, &groove, &skill, &meter, &source, &bpmMin, &bpmMax,
+                                                                         &favOnly, &clear, &list, &count, &title, &details, &insert, &replace, &audition,
+                                                                         &fav, &exportBtn, &saveMine, &delMine})
+            addAndMakeVisible(c);
+        state.addChangeListener(this);
+        rebuild();
+    }
+    ~PatternBrowser() override { state.removeChangeListener(this); }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override { rebuild(); }
+
+    void rebuild() {
+        const std::string keep = chosen() ? chosen()->id : std::string();
+        all = state.allPatterns();
+        PatternQuery q;
+        q.text = search.getText().toStdString();
+        q.genre = genre.getSelectedId() - 2;
+        q.section = section.getSelectedId() - 2;
+        q.groove = groove.getSelectedId() >= 2 ? groove.getSelectedId() - 1 : -1;
+        q.skill = skill.getSelectedId() - 2;
+        const int m = meter.getSelectedId() - 2;
+        const int nums[] = {4, 3, 5, 6, 7, 12}, dens[] = {4, 4, 4, 8, 8, 8};
+        if (m >= 0) { q.meterNum = nums[m]; q.meterDen = dens[m]; }
+        q.bpmMin = bpmMin.getValue();
+        q.bpmMax = bpmMax.getValue() >= 300 ? 1000 : bpmMax.getValue();
+        q.source = source.getSelectedId() == 2 ? PatternQuery::Source::Factory : source.getSelectedId() == 3 ? PatternQuery::Source::User : PatternQuery::Source::All;
+        q.favoritesOnly = favOnly.getToggleState();
+        q.favorites = state.favoritePatterns;
+        results = searchPatterns(all, q);
+        count.setText(juce::String(static_cast<int>(results.size())) + " of " + juce::String(static_cast<int>(all.size())) + " patterns",
+                      juce::dontSendNotification);
+        list.updateContent();
+        int row = -1;
+        for (size_t i = 0; i < results.size(); ++i) if (all[results[i]].id == keep) row = static_cast<int>(i);
+        if (row < 0 && !results.empty()) row = 0;
+        list.selectRow(row, true, true);
+        showChosen();
+        list.repaint();
+    }
+    const PatternInfo* chosen() const {
+        const int r = list.getSelectedRow();
+        return r >= 0 && r < static_cast<int>(results.size()) ? &all[results[static_cast<size_t>(r)]] : nullptr;
+    }
+    void showChosen() {
+        const auto* p = chosen();
+        preview.clear();
+        for (auto* b : {&insert, &replace, &audition, &fav, &exportBtn}) b->setEnabled(p != nullptr);
+        delMine.setEnabled(p && p->user);
+        if (!p) { title.setText("No pattern", juce::dontSendNotification); details.setText({}, juce::dontSendNotification); repaint(); return; }
+        title.setText(p->name, juce::dontSendNotification);
+        details.setText(juce::String(genreName(p->genre)) + "\n" + sectionTypeName(p->section) + " / " + grooveStyleName(p->groove) + "\n" +
+                            juce::String(p->technique) + "\n" + juce::String(static_cast<int>(p->bpm)) + " BPM, " + juce::String(p->timeSig.num) + "/" +
+                            juce::String(p->timeSig.den) + ", " + juce::String(p->bars) + (p->bars == 1 ? " bar" : " bars") + "\n" + skillName(p->skill) +
+                            (p->user ? ", my pattern" : ", factory pattern"),
+                        juce::dontSendNotification);
+        fav.setButtonText(state.favoritePatterns.count(p->id) ? "Remove from Favorites" : "Add to Favorites");
+        previewSong = patternSong(*p, state.song.settings);
+        preview = previewSong.sections[0].hits;
+        repaint();
+    }
+    void exportChosen() {
+        const auto* p = chosen();
+        if (!p) return;
+        chooser = std::make_unique<juce::FileChooser>("Export pattern as MIDI", juce::File::getSpecialLocation(juce::File::userDocumentsDirectory)
+                                                                                    .getChildFile(juce::File::createLegalFileName(p->name) + ".mid"), "*.mid");
+        const Song song = previewSong;
+        chooser->launchAsync(juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting, [this, song](const juce::FileChooser& fc) {
+            const auto f = fc.getResult();
+            if (f == juce::File()) return;
+            MidiExportOptions o;
+            o.trackName = song.title;
+            if (!writeFile(f.getFullPathName().toStdString(), exportMidi(song, state.map, o)))
+                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Export", "Could not write " + f.getFullPathName());
+        });
+    }
+    void saveSelectedSection() {
+        if (!state.hasSection()) return;
+        auto* w = new juce::AlertWindow("Save Section as Pattern", "Name and optional tags (comma separated) for the selected section:", juce::MessageBoxIconType::NoIcon);
+        const auto& sec = state.song.sections[static_cast<size_t>(state.selectedSection)];
+        w->addTextEditor("name", juce::String(genreName(state.song.settings.genre)) + " " + sectionTypeName(sec.type), "Name");
+        w->addTextEditor("tags", "", "Tags");
+        w->addButton("Save", 1, juce::KeyPress(juce::KeyPress::returnKey));
+        w->addButton("Cancel", 0, juce::KeyPress(juce::KeyPress::escapeKey));
+        w->enterModalState(true, juce::ModalCallbackFunction::create([this, w](int r) {
+            if (r == 1 && !state.saveSectionAsPattern(state.selectedSection, w->getTextEditorContents("name"), w->getTextEditorContents("tags")))
+                juce::AlertWindow::showMessageBoxAsync(juce::MessageBoxIconType::WarningIcon, "Pattern", state.lastError);
+        }), true);
+    }
+
+    int getNumRows() override { return static_cast<int>(results.size()); }
+    void paintListBoxItem(int row, juce::Graphics& g, int w, int h, bool selected) override {
+        if (row >= static_cast<int>(results.size())) return;
+        const auto& p = all[results[static_cast<size_t>(row)]];
+        if (selected) { g.setColour(theme::accentDark.withAlpha(0.7f)); g.fillRect(0, 0, w, h); }
+        const bool isFav = state.favoritePatterns.count(p.id) != 0;
+        g.setColour(isFav ? theme::accent : theme::textDim.withAlpha(0.5f));
+        g.setFont(juce::FontOptions(14.0f));
+        g.drawText(isFav ? juce::String::fromUTF8("\xe2\x98\x85") : juce::String::fromUTF8("\xe2\x98\x86"), 4, 0, 20, h, juce::Justification::centred);
+        juce::Rectangle<int> r(28, 0, w - 32, h);
+        g.setFont(juce::FontOptions(12.5f));
+        g.setColour(p.user ? theme::accent2 : theme::text);
+        g.drawText(p.name, r.removeFromLeft(r.getWidth() - 250), juce::Justification::centredLeft, true);
+        g.setColour(theme::textDim);
+        g.drawText(juce::String(static_cast<int>(p.bpm)) + " BPM", r.removeFromLeft(70), juce::Justification::centredLeft);
+        g.drawText(juce::String(p.timeSig.num) + "/" + juce::String(p.timeSig.den), r.removeFromLeft(40), juce::Justification::centredLeft);
+        g.drawText(juce::String(p.bars) + (p.bars == 1 ? " bar" : " bars"), r.removeFromLeft(50), juce::Justification::centredLeft);
+        g.drawText(skillName(p.skill), r, juce::Justification::centredLeft, true);
+    }
+    void listBoxItemClicked(int row, const juce::MouseEvent& e) override {
+        if (e.x < 26 && row >= 0 && row < static_cast<int>(results.size())) {
+            const auto& id = all[results[static_cast<size_t>(row)]].id;
+            state.setFavorite(id, !state.favoritePatterns.count(id));
+        }
+    }
+    void listBoxItemDoubleClicked(int, const juce::MouseEvent&) override { if (auto* p = chosen()) state.insertPattern(*p, false); }
+    void selectedRowsChanged(int) override { showChosen(); }
+
+    void paint(juce::Graphics& g) override {
+        card(g, filterArea, "FILTERS");
+        card(g, listArea, "PATTERNS");
+        card(g, detailArea, "PATTERN");
+        // Notes of the chosen pattern: one lane per drum group, bar lines, velocity as height.
+        if (previewArea.isEmpty() || preview.empty()) return;
+        const auto area = previewArea;
+        g.setColour(theme::bg.withAlpha(0.7f));
+        g.fillRect(area);
+        const Tick bar = previewSong.timeSigOf(0).ticksPerBar();
+        const Tick len = previewSong.sectionLength(0);
+        const TrackGroup lanes[] = {TrackGroup::Cymbals, TrackGroup::HiHat, TrackGroup::Toms, TrackGroup::Snare, TrackGroup::Kick};
+        const float laneH = static_cast<float>(area.getHeight()) / 5.0f;
+        for (Tick t = 0; t <= len; t += bar) {
+            g.setColour(theme::gridBar);
+            g.fillRect(static_cast<float>(area.getX()) + static_cast<float>(area.getWidth()) * static_cast<float>(t) / static_cast<float>(len),
+                       static_cast<float>(area.getY()), 1.0f, static_cast<float>(area.getHeight()));
+        }
+        for (const auto& h : preview) {
+            int lane = 0;
+            for (int l = 0; l < 5; ++l) if (groupOf(h.art) == lanes[l]) lane = l;
+            const float x = static_cast<float>(area.getX()) + static_cast<float>(area.getWidth()) * static_cast<float>(h.tick) / static_cast<float>(len);
+            const float hh = (laneH - 2.0f) * static_cast<float>(h.velocity) / 127.0f;
+            g.setColour(theme::forGroup(lanes[lane]).withAlpha(h.has(kFlagGhost) ? 0.5f : 0.95f));
+            g.fillRect(x, static_cast<float>(area.getY()) + laneH * static_cast<float>(lane + 1) - hh - 1.0f, 2.0f, hh);
+        }
+    }
+    void resized() override {
+        auto r = getLocalBounds();
+        filterArea = r.removeFromLeft(250);
+        r.removeFromLeft(10);
+        detailArea = r.removeFromRight(330);
+        r.removeFromRight(10);
+        listArea = r;
+        auto f = filterArea.reduced(12, 8).withTrimmedTop(24);
+        search.setBounds(f.removeFromTop(28));
+        f.removeFromTop(8);
+        juce::Component* cs[] = {&genre, &section, &groove, &skill, &meter, &bpmMin, &bpmMax, &source};
+        for (int i = 0; i < 8; ++i) {
+            labels[i]->setBounds(f.removeFromTop(16));
+            cs[i]->setBounds(f.removeFromTop(26));
+            f.removeFromTop(4);
+        }
+        favOnly.setBounds(f.removeFromTop(26));
+        f.removeFromTop(6);
+        clear.setBounds(f.removeFromTop(28));
+        f.removeFromTop(8);
+        count.setBounds(f.removeFromTop(20));
+        list.setBounds(listArea.reduced(8, 8).withTrimmedTop(22));
+        auto d = detailArea.reduced(12, 8).withTrimmedTop(24);
+        title.setBounds(d.removeFromTop(40));
+        details.setBounds(d.removeFromTop(96));
+        d.removeFromTop(4);
+        previewArea = d.removeFromTop(120);
+        d.removeFromTop(10);
+        for (auto* b : {&audition, &insert, &replace, &fav, &exportBtn}) { b->setBounds(d.removeFromTop(30)); d.removeFromTop(6); }
+        d.removeFromTop(10);
+        saveMine.setBounds(d.removeFromTop(30));
+        d.removeFromTop(6);
+        delMine.setBounds(d.removeFromTop(30));
+    }
+    int resultCount() const { return static_cast<int>(results.size()); }
+
+private:
+    NoteCommProcessor& proc;
+    AppState& state;
+    juce::TextEditor search;
+    juce::ComboBox genre, section, groove, skill, meter, source;
+    juce::Slider bpmMin, bpmMax;
+    juce::ToggleButton favOnly;
+    juce::TextButton clear{"Clear Filters"}, insert{"Insert After Selected Section"}, replace{"Replace Selected Section"},
+        audition{"Insert, Loop and Play"}, fav{"Add to Favorites"}, exportBtn{"Export MIDI File..."}, saveMine{"Save Selected Section as Pattern..."},
+        delMine{"Delete My Pattern"};
+    juce::OwnedArray<juce::Label> labels;
+    juce::Label count, title, details;
+    juce::ListBox list;
+    std::vector<PatternInfo> all;
+    std::vector<size_t> results;
+    std::vector<Hit> preview;
+    Song previewSong;
+    std::unique_ptr<juce::FileChooser> chooser;
+    juce::Rectangle<int> filterArea, listArea, detailArea, previewArea;
+};
+
+class LibraryPage : public Page {
+public:
+    explicit LibraryPage(NoteCommProcessor& p) : Page(PageId::Presets), patterns(p), presets(p.state) {
+        for (auto* t : {&patternsTab, &presetsTab}) {
+            t->setClickingTogglesState(true);
+            t->setRadioGroupId(4101);
+            t->setColour(juce::TextButton::buttonOnColourId, theme::accentDark);
+            addAndMakeVisible(t);
+        }
+        patternsTab.setToggleState(true, juce::dontSendNotification);
+        patternsTab.onClick = [this] { show(); };
+        presetsTab.onClick = [this] { show(); };
+        addAndMakeVisible(patterns);
+        addChildComponent(presets);
+    }
+    void show() {
+        patterns.setVisible(patternsTab.getToggleState());
+        presets.setVisible(presetsTab.getToggleState());
+    }
+    void resized() override {
+        auto r = content();
+        auto tabs = r.removeFromTop(30);
+        patternsTab.setBounds(tabs.removeFromLeft(200));
+        tabs.removeFromLeft(6);
+        presetsTab.setBounds(tabs.removeFromLeft(200));
+        r.removeFromTop(8);
+        patterns.setBounds(r);
+        presets.setBounds(r);
+    }
+
+private:
+    PatternBrowser patterns;
+    PresetBrowser presets;
+    juce::TextButton patternsTab{"Pattern Library"}, presetsTab{"Generation Presets"};
 };
 
 // ================================================================== 10. MIDI Export
@@ -1225,7 +1528,7 @@ std::unique_ptr<Page> createPage(PageId id, NoteCommProcessor& proc) {
         case PageId::Routing: return std::make_unique<RoutingPage>(proc);
         case PageId::Arranger: return std::make_unique<ArrangerPage>(proc);
         case PageId::Mapping: return std::make_unique<MappingPage>(proc);
-        case PageId::Presets: return std::make_unique<PresetPage>(proc.state);
+        case PageId::Presets: return std::make_unique<LibraryPage>(proc);
         case PageId::Export: return std::make_unique<ExportPage>(proc.state);
         case PageId::Settings: return std::make_unique<SettingsPage>(proc);
         case PageId::Count: break;

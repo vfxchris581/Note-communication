@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 — pattern library (stage 4)
+
+- **Factory pattern library: 367 original patterns** across all 22 genres, written by the engine from curated per-genre recipes (no third-party MIDI): each genre's signature grooves as verse/chorus/pre-chorus/bridge parts, easy (Intermediate) and fast versions, its favourite blast types and double-bass kick patterns, breakdowns (also with choked stabs), intros, fills, odd-meter versions (7/8, 5/4, 6/8) for progressive, djent, technical death and modern metal, shuffles, open-hat and foot-splash variations.
+- **Preset & Pattern Browser** (page 9): search words (name, genre, section, groove, technique, tags, tempo, meter), filters for genre, section, groove, difficulty, meter, tempo range and source (factory / mine), favorites (star in the list), a drawing of the chosen pattern's notes, and: insert after the selected section, replace the selected section, insert-loop-and-play, export as a MIDI file.
+- **Your own patterns:** save the selected section as a pattern with a name and tags; they are stored in `Patterns/user-patterns.json` in the app-data folder, searchable alongside the factory ones, and can be deleted. Favorites are remembered.
+- Inserted patterns keep their notes, tempo and meter (as section overrides) and are locked so *Regenerate All* keeps them; the section before is rewritten so its fill leads in. Undo removes the pattern again.
+- Generation presets moved to the second tab of the same page.
+- Command line: `notecomm patterns [words] [--genre --section --groove --meter --min-bpm --max-bpm]` and `notecomm pattern ID -o file.mid`.
+- Tests: library size and coverage (every genre >= 10 patterns, 13+ grooves, 4 skills, 4+ meters, 6+ blasts, 6+ kick patterns, 8+ fill styles), every factory pattern renders a valid playable part deterministically, user patterns round-trip with their notes, every search filter, inserting and replacing; plug-in tests for inserting and playing a pattern, undo, saving a user pattern to disk, favorites and deleting.
+
 ## 1.2.0 — six more genres (stage 3)
 
 - **Sludge Metal** (55-110 BPM): half-time and swung shuffles, doom washes, breakdowns, heavy floor-tom fills, long outros; snare far behind the beat.

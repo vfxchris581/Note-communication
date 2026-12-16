@@ -11,6 +11,7 @@ add_library(notecomm_engine STATIC
   src/Humanizer.cpp
   src/HumanizeProfiles.cpp
   src/Footwork.cpp
+  src/PatternLibrary.cpp
   src/Generator.cpp
   src/Variation.cpp
   src/Json.cpp

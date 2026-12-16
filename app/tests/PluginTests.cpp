@@ -5,12 +5,14 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 
 #include <cmath>
+#include <functional>
 #include <cstdlib>
 #include <iostream>
 #include <set>
 
 #include "../src/KitEditor.h"
 #include "notecomm/Editing.h"
+#include "notecomm/PatternLibrary.h"
 #include "../src/PluginEditor.h"
 #include "../src/PluginProcessor.h"
 #include "notecomm/Midi.h"
@@ -515,7 +517,7 @@ int main(int argc, char** argv) {
         const double beat = 60.0 / p.state.song.bpmOf(0);
         collect(beat * 0.5);
         p.state.perform("Velocity", [](Song& s) { s.sections[0].hits[2].velocity = 37; });
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);  // change message → playback rebuilt
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(300);  // change message → playback rebuilt
         collect(beat * 3.0);
         int kicks = 0;
         for (auto& [n, v] : got) if (n == kick) ++kicks;
@@ -524,7 +526,7 @@ int main(int argc, char** argv) {
         EXPECT(p.monitor.totalSent() == 3, "MIDI monitor saw every note sent (" << p.monitor.totalSent() << ")");
         // A different channel is used from the next note and survives a save.
         p.state.setMidiChannel(3);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(300);
         p.play(0);
         int ch3 = 0;
         juce::AudioBuffer<float> buf(2, block);
@@ -573,7 +575,7 @@ int main(int argc, char** argv) {
             s.sections[0].hits.push_back(c);
             sortHits(s.sections[0].hits);
         });
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(300);
         p.prepareToPlay(sr, block);
         p.followHost = false;
         p.play(0);
@@ -600,6 +602,65 @@ int main(int argc, char** argv) {
         EXPECT(choke < 0 || chokes == 1, "choke sent on the map's choke note " << choke);
     }
 
+    // 6c. Pattern library: insert a factory pattern, play it, save a section as a user pattern,
+    //     find it again from a fresh state (file on disk), favorites persist, delete it.
+    {
+        NoteCommProcessor p;
+        p.state.song.settings.seed = 12;
+        p.state.generateNewSong(40);
+        const size_t n = p.state.song.sections.size();
+        PatternQuery q;
+        q.text = "nu metal bounce";
+        const auto lib = p.state.allPatterns();
+        const auto r = searchPatterns(lib, q);
+        EXPECT(!r.empty(), "nu metal bounce patterns found (" << r.size() << ")");
+        p.state.selectSection(0);
+        p.state.insertPattern(lib[r[0]], false);
+        EXPECT(p.state.song.sections.size() == n + 1 && p.state.selectedSection == 1, "pattern inserted after the selected section and selected");
+        EXPECT(p.state.song.sections[1].locked && p.state.song.bpmOf(1) == lib[r[0]].bpm, "inserted pattern locked at its own tempo");
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(300);
+        p.prepareToPlay(sr, block);
+        p.followHost = false;
+        p.play(p.state.song.sectionStart(1));
+        int notes = 0;
+        juce::AudioBuffer<float> buf(2, block);
+        for (int k = 0; k < 100; ++k) {
+            juce::MidiBuffer midi;
+            p.processBlock(buf, midi);
+            for (const auto m : midi) notes += m.getMessage().isNoteOn();
+        }
+        EXPECT(notes > 5, "inserted pattern plays (" << notes << " notes in 1 s)");
+        p.state.undo.undo();
+        EXPECT(p.state.song.sections.size() == n, "undo removes the inserted pattern");
+        // User pattern round trip through the file.
+        const juce::String name = "Test Pattern " + juce::String(juce::Time::currentTimeMillis());
+        EXPECT(p.state.saveSectionAsPattern(1, name, "test, tmp"), "section saved as a pattern");
+        std::string id;
+        {
+            AppState fresh;
+            for (const auto& u : fresh.userPatterns) if (juce::String(u.name) == name) id = u.id;
+            EXPECT(!id.empty(), "user pattern loaded from disk by a new instance");
+            fresh.setFavorite(id, true);
+        }
+        {
+            AppState fresh;
+            EXPECT(fresh.favoritePatterns.count(id) == 1, "favorite remembered");
+            EXPECT(fresh.deleteUserPattern(id), "user pattern deleted");
+            fresh.setFavorite(id, false);
+        }
+        AppState after;
+        bool gone = true;
+        for (const auto& u : after.userPatterns) gone &= u.id != id;
+        EXPECT(gone, "deleted pattern stays deleted");
+    }
+
+    // Waits (dispatching messages) until `cond` holds or `ms` pass; slow CI machines need longer.
+    auto waitFor = [](const std::function<bool()>& cond, int ms = 5000) {
+        const auto end = juce::Time::getMillisecondCounter() + static_cast<juce::uint32>(ms);
+        while (!cond() && juce::Time::getMillisecondCounter() < end) juce::MessageManager::getInstance()->runDispatchLoopUntil(20);
+        return cond();
+    };
+
     // 7. Humanization profiles from the host: choosing a profile by automation sets every control,
     //    re-performs the notes at once and the change is heard without stopping.
     {
@@ -622,19 +683,19 @@ int main(int argc, char** argv) {
         };
         p.state.song.settings.humanize.amount = 1.0;
         prof->setValueNotifyingHost(prof->convertTo0to1(static_cast<float>(HumanizeProfile::MachineTight)));
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(200);  // plug-in timer picks up host automation
+        waitFor([&] { return p.state.song.settings.humanize.profile == HumanizeProfile::MachineTight; });  // plug-in timer picks up host automation
         EXPECT(p.state.song.settings.humanize.profile == HumanizeProfile::MachineTight, "host chose Machine-Tight");
         EXPECT(std::abs(p.params.getRawParameterValue("kickConsistency")->load() - 1.0f) < 1e-3f, "profile updated the individual parameters");
         const double tight = offsets();
         const auto velTight = velocities();
         prof->setValueNotifyingHost(prof->convertTo0to1(static_cast<float>(HumanizeProfile::LooseHuman)));
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
+        waitFor([&] { return p.state.song.settings.humanize.profile == HumanizeProfile::LooseHuman; });
         const double loose = offsets();
         EXPECT(loose > tight * 3 && loose > 5, "Loose Human re-performed the song live (" << loose << " vs " << tight << " ticks)");
         EXPECT(velocities() != velTight, "velocities changed with the profile");
         // Moving one control by automation makes the profile Custom.
         p.params.getParameter("flamWidth")->setValueNotifyingHost(0.03f);
-        juce::MessageManager::getInstance()->runDispatchLoopUntil(200);
+        waitFor([&] { return std::abs(p.state.song.settings.humanize.flamWidth - 0.03) < 1e-3; });
         EXPECT(p.state.song.settings.humanize.profile == HumanizeProfile::Custom && prof->getIndex() == 0, "edited control → Custom profile");
         EXPECT(std::abs(p.state.song.settings.humanize.flamWidth - 0.03) < 1e-3, "flam width automation applied");
         // Saved with the project.
@@ -677,7 +738,7 @@ int main(int argc, char** argv) {
             auto img = ed->createComponentSnapshot(ed->getLocalBounds());
             EXPECT(img.isValid() && img.getWidth() == 1480, "page " << pageTitle(id) << " renders");
             if (shots != juce::File()) {
-                juce::String name = juce::String(i + 1).paddedLeft('0', 2) + "-" + juce::String(pageTitle(id)).toLowerCase().replaceCharacter(' ', '-') + ".png";
+                juce::String name = juce::String(i + 1).paddedLeft('0', 2) + "-" + juce::String(pageTitle(id)).toLowerCase().replace("&", "and").replaceCharacter(' ', '-') + ".png";
                 juce::FileOutputStream fos(shots.getChildFile(name));
                 if (fos.openedOk()) { fos.setPosition(0); fos.truncate(); juce::PNGImageFormat().writeImageToStream(img, fos); }
             }

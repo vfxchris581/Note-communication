@@ -20,7 +20,7 @@ The generation engine is a dependency-free C++17 library shared by the plug-in, 
 | 6 | MIDI Routing | MIDI output on/off, channel 1-16, drum map, DAW transport and tempo sync, loop, and a live monitor of every note sent |
 | 7 | Song Arranger | Auto-arrange a song or build it section by section: drag to reorder, resize, insert, duplicate, delete, lock, regenerate, variations |
 | 8 | MIDI Mapping | 150 drum-library maps (Superior Drummer 3, EZdrummer, SSD5, GetGood, Addictive Drums, Kontakt libraries, GM...), edit any note, test each sound, save/import/export/rename your own maps, import Cubase/Studio One/Reaper maps |
-| 9 | Preset Browser | Search, load, save and delete generation presets |
+| 9 | Preset & Pattern Browser | **367 original factory patterns** across all genres (grooves, blasts, double bass, breakdowns, intros, fills, odd meters, shuffles), your own patterns saved from any section, search, filters (genre, section, groove, difficulty, meter, tempo, source), favorites, preview, insert / replace / loop / export; generation presets in a second tab |
 | 10 | MIDI Export | SMF type 0/1, whole song, section, fill or one drum group, single or split kick/snare/hi-hat/cymbal/tom tracks, performed or on the grid, drag and drop into the DAW |
 | 11 | Settings | Built-in preview kit or your own samples, and its mixer |
 
@@ -63,6 +63,8 @@ notecomm groove --genre death --groove doublebass --kick triples --feet alternat
 notecomm fill --genre techdeath --fill technical --beats 4 --map ssd5 -o fill.mid
 notecomm regen --project song.mdm --section 3 --op heavier -o song.mid
 notecomm analyze song.mid --map superior3 --skill pro        # statistics + playability check
+notecomm patterns gravity blast                # search the pattern library
+notecomm pattern techdeath-verse-gravity-blast-220-4-4-2 -o gravity.mid
 notecomm list genres|grooves|blasts|kicks|fills|maps|ops
 ```
 

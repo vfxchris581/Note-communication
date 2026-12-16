@@ -4,8 +4,10 @@
 
 #include <array>
 #include <functional>
+#include <set>
 
 #include "notecomm/DrumMap.h"
+#include "notecomm/PatternLibrary.h"
 #include "notecomm/Project.h"
 #include "notecomm/Song.h"
 
@@ -62,6 +64,17 @@ public:
     bool savePreset(const juce::String& name);
     bool loadPreset(const juce::String& name);
     bool deletePreset(const juce::String& name);
+
+    // Pattern library: factory patterns (engine) + the user's patterns and favorites.
+    juce::File patternsFile() const;                 // <data>/Patterns/user-patterns.json
+    std::vector<nc::PatternInfo> userPatterns;
+    std::set<std::string> favoritePatterns;
+    std::vector<nc::PatternInfo> allPatterns() const;  // factory first, then the user's
+    bool saveSectionAsPattern(int section, const juce::String& name, const juce::String& tags);
+    bool deleteUserPattern(const std::string& id);
+    void setFavorite(const std::string& id, bool on);
+    // Adds the pattern after the selected section (or replaces it) and selects it. Undoable.
+    void insertPattern(const nc::PatternInfo& p, bool replaceSelected);
 
     // Time conversion with the song's tempo map.
     double tickToSeconds(nc::Tick t) const;

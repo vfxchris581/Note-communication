@@ -29,6 +29,17 @@ AppState::AppState() {
     properties.setStorageParameters(o);
     mapsDir().createDirectory();
     presetsDir().createDirectory();
+    patternsFile().getParentDirectory().createDirectory();
+    try {
+        if (patternsFile().existsAsFile()) userPatterns = nc::patternsFromJson(nc::Json::parse(patternsFile().loadFileAsString().toStdString()));
+    } catch (const std::exception&) {
+        userPatterns.clear();  // unreadable file: keep it on disk, start with none
+    }
+    {
+        juce::StringArray fav;
+        fav.addTokens(properties.getUserSettings()->getValue("favoritePatterns"), "\n", "");
+        for (const auto& f : fav) if (f.isNotEmpty()) favoritePatterns.insert(f.toStdString());
+    }
 
     const auto mapId = properties.getUserSettings()->getValue("mapId", "superior3");
     map = DrumMap::factory("superior3");
@@ -228,6 +239,65 @@ bool AppState::loadPreset(const juce::String& name) {
         lastError = e.what();
         return false;
     }
+}
+
+juce::File AppState::patternsFile() const { return dataDir().getChildFile("Patterns").getChildFile("user-patterns.json"); }
+
+std::vector<PatternInfo> AppState::allPatterns() const {
+    std::vector<PatternInfo> all = factoryPatterns();
+    all.insert(all.end(), userPatterns.begin(), userPatterns.end());
+    return all;
+}
+
+namespace {
+bool writePatterns(const juce::File& f, const std::vector<PatternInfo>& list, juce::String& err) {
+    f.getParentDirectory().createDirectory();
+    if (!f.replaceWithText(juce::String(patternsToJson(list).dump()))) { err = "Could not write " + f.getFullPathName(); return false; }
+    return true;
+}
+}  // namespace
+
+bool AppState::saveSectionAsPattern(int index, const juce::String& name, const juce::String& tags) {
+    if (index < 0 || index >= static_cast<int>(song.sections.size()) || name.trim().isEmpty()) { lastError = "Choose a section and a name."; return false; }
+    std::vector<std::string> t;
+    juce::StringArray words;
+    words.addTokens(tags, ",", "\"");
+    for (auto w : words) if (w.trim().isNotEmpty()) t.push_back(w.trim().toStdString());
+    auto p = patternFromSection(song, static_cast<size_t>(index), name.trim().toStdString(), t);
+    // Same name: replace the older pattern.
+    userPatterns.erase(std::remove_if(userPatterns.begin(), userPatterns.end(), [&](const PatternInfo& u) { return u.name == p.name; }),
+                       userPatterns.end());
+    userPatterns.push_back(p);
+    if (!writePatterns(patternsFile(), userPatterns, lastError)) return false;
+    sendChangeMessage();
+    return true;
+}
+
+bool AppState::deleteUserPattern(const std::string& id) {
+    const auto n = userPatterns.size();
+    userPatterns.erase(std::remove_if(userPatterns.begin(), userPatterns.end(), [&](const PatternInfo& u) { return u.id == id; }), userPatterns.end());
+    if (n == userPatterns.size()) return false;
+    favoritePatterns.erase(id);
+    const bool ok = writePatterns(patternsFile(), userPatterns, lastError);
+    sendChangeMessage();
+    return ok;
+}
+
+void AppState::setFavorite(const std::string& id, bool on) {
+    if (on) favoritePatterns.insert(id);
+    else favoritePatterns.erase(id);
+    juce::StringArray fav;
+    for (const auto& f : favoritePatterns) fav.add(f);
+    properties.getUserSettings()->setValue("favoritePatterns", fav.joinIntoString("\n"));
+    properties.saveIfNeeded();
+    sendChangeMessage();
+}
+
+void AppState::insertPattern(const PatternInfo& p, bool replaceSelected) {
+    const bool replace = replaceSelected && hasSection();
+    const int at = song.sections.empty() ? 0 : (hasSection() ? selectedSection + (replace ? 0 : 1) : static_cast<int>(song.sections.size()));
+    perform(replace ? "Replace Section with Pattern" : "Insert Pattern",
+            [p, at, replace](Song& s) { nc::insertPattern(s, p, static_cast<size_t>(at), replace); }, at);
 }
 
 bool AppState::deletePreset(const juce::String& name) {

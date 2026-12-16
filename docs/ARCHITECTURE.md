@@ -67,6 +67,10 @@ After a section's groove and fills are written, four post-passes apply the secti
 
 `edit::addRun` writes a run of user notes on one drum (count, spacing, start, velocity, accents, crescendo, feet/hands). User notes are never moved or removed by the physical model.
 
+## Pattern library (engine/src/PatternLibrary.cpp)
+
+The factory library is built once from recipes derived from each genre profile (its top grooves, blast types, kick patterns and fill styles, plus easy/fast, breakdown, intro, odd-meter, shuffle and hi-hat-technique variations). A pattern stores its recipe (section type, bars, section parameters, controls, seed), not notes, so it renders identically everywhere and the library costs no data files. Ids are stable (genre-section-technique-tempo-meter-skill) because favorites refer to them. User patterns store their notes and live in `user-patterns.json` in the app-data folder. `insertPattern` places a pattern as a locked section with its own tempo and meter.
+
 ## User interface (app/src)
 
 The editor (`PluginEditor.*`) is a top bar (project, undo, transport, MIDI out with an activity light), a sidebar with the eleven numbered pages (`Pages.*`) and a status line. Pages are created on first use and keep their state.
@@ -81,7 +85,7 @@ The editor (`PluginEditor.*`) is a top bar (project, undo, transport, MIDI out w
 | 6 MIDI Routing | output, channel, map, DAW sync, `MidiMonitor` |
 | 7 Song Arranger | `Timeline`, section table, `SectionInspector` |
 | 8 MIDI Mapping | `MappingEditor` |
-| 9 Preset Browser | search, list, load/save/delete |
+| 9 Preset & Pattern Browser | `PatternBrowser` (filters, results, preview, insert/replace/loop/export, user patterns) and `PresetBrowser` tabs |
 | 10 MIDI Export | `ExportBar` and explanation |
 | 11 Settings | preview kit, `KitEditor`, `MixerView` |
 
