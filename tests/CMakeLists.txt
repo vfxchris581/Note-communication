@@ -7,6 +7,7 @@ add_executable(notecomm_unit_tests
   test_samplekit.cpp
   test_mapimport.cpp
   test_humanize.cpp
+  test_drums.cpp
 )
 target_link_libraries(notecomm_unit_tests PRIVATE notecomm_engine)
 target_include_directories(notecomm_unit_tests PRIVATE ${CMAKE_SOURCE_DIR}/engine/src)

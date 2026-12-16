@@ -148,8 +148,11 @@ SectionStyle detail::resolveSectionStyle(const Song& song, size_t i) {
         const int groups[] = {3, 5, 7};
         st.polyGroup = groups[rng.weighted(pw)];
     }
-    st.motif = makeMotif(st.groove, meter, rng, ctl.grooveComplexity, 0.35 + 0.35 * ctl.intensity + 0.3 * ctl.doubleBass);
-    st.ghostDensity = std::clamp(static_cast<int>(std::lround(prof.ghostTendency * (0.4 + ctl.snareComplexity) * 3.0)), 0, 3);
+    // Rhythmic density scales how many riff-locked notes the motif (kicks, stabs) and ghosts use.
+    const double dens = 0.6 + 0.8 * std::clamp(ctl.density, 0.0, 1.0);
+    st.motif = makeMotif(st.groove, meter, rng, ctl.grooveComplexity,
+                         std::clamp((0.35 + 0.35 * ctl.intensity + 0.3 * ctl.doubleBass) * dens, 0.0, 1.0));
+    st.ghostDensity = std::clamp(static_cast<int>(std::lround(prof.ghostTendency * (0.4 + ctl.snareComplexity) * 3.0 * dens)), 0, 3);
     if (st.groove == GrooveStyle::Blast || st.groove == GrooveStyle::Breakdown) st.ghostDensity = 0;
     st.openHatPickups = st.cymbal == CymbalVoice::HiHatClosed && ctl.grooveComplexity > 0.35;
     st.rideBellAccents = st.cymbal == CymbalVoice::Ride && rng.chance(ctl.cymbalActivity * 0.5);
@@ -386,7 +389,38 @@ void Generator::generateSection(Song& song, size_t si) {
         if (!(h.flags & kFlagEnding) || h.length < kSixteenth) h.length = kPPQ / 8;
         h.length = std::max(1, h.length);
     }
-    if (resolveFootConflicts(hits, set, bpm)) {
+    // Per-drum section controls: feet, hi-hat opening and foot, choked stabs.
+    if (sec.type != SectionType::Ending) {
+        // A single-kick part is played with one foot throughout (pickups and crash kicks too).
+        FootPattern footing = sec.params.footing;
+        if (footing == FootPattern::Auto && st.kick == KickPattern::SingleKick &&
+            (st.groove == GrooveStyle::DoubleBass || st.groove == GrooveStyle::Gallop))
+            footing = FootPattern::SingleFoot;
+        const bool userFeet = applyFootPattern(hits, footing, set.leadRightFoot, set.kit, limitsFor(set.skill), bpm);
+        applyHatOpening(hits, sec.params.hatOpening, meter, sec.bars);
+        if (sec.params.chokes) applyChokes(hits, set.kit, song.sectionLength(si));
+        bool toRide = false;
+        if (!userFeet) toRide = resolveFootConflicts(hits, set, bpm);
+        else if (!set.kit.hiHatClutch) {
+            // The chosen footing keeps the left foot on the kick: closed hats move to the ride.
+            bool lf = false, closed = false;
+            for (const auto& h : hits) {
+                lf |= h.art == Articulation::Kick && h.limb == Limb::LeftFoot;
+                closed |= h.art == Articulation::HiHatClosed || h.art == Articulation::HiHatTight;
+            }
+            if (lf && closed) {
+                for (auto& h : hits)
+                    if ((h.art == Articulation::HiHatClosed || h.art == Articulation::HiHatTight) && !(h.flags & kFlagUser)) h.art = Articulation::RideBow;
+                toRide = true;
+            }
+        }
+        if (toRide) {
+            const auto pos = sec.summary.find("Hi-Hat");
+            if (pos != std::string::npos) sec.summary.replace(pos, 6, "Ride");
+        }
+        applyHatFoot(hits, sec.params.hatFoot, meter, sec.bars, set.kit);
+        if (sec.params.footing != FootPattern::Auto) sec.summary += std::string(" · ") + footPatternName(sec.params.footing);
+    } else if (resolveFootConflicts(hits, set, bpm)) {
         const auto pos = sec.summary.find("Hi-Hat");
         if (pos != std::string::npos) sec.summary.replace(pos, 6, "Ride");
     }

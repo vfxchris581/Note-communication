@@ -30,6 +30,7 @@ const ParamDef kParams[] = {
     {"tightness", "Tightness", [](GenerationSettings& s) -> double& { return s.humanize.tightness; }},
     {"velocityVariation", "Velocity Variation", [](GenerationSettings& s) -> double& { return s.humanize.velocityVariation; }},
     {"timingVariation", "Timing Variation", [](GenerationSettings& s) -> double& { return s.humanize.timingVariation; }},
+    {"density", "Rhythmic Density", [](GenerationSettings& s) -> double& { return s.controls.density; }},
     {"accentStrength", "Accent Strength", [](GenerationSettings& s) -> double& { return s.humanize.accentStrength; }},
     {"ghostDynamics", "Ghost-Note Dynamics", [](GenerationSettings& s) -> double& { return s.humanize.ghostDynamics; }},
     {"kickConsistency", "Kick Consistency", [](GenerationSettings& s) -> double& { return s.humanize.kickConsistency; }},

@@ -35,6 +35,7 @@ Json controlsToJson(const PerformanceControls& c) {
     j["fillLength"] = c.fillLength;
     j["fillIntensity"] = c.fillIntensity;
     j["fillComplexity"] = c.fillComplexity;
+    j["density"] = c.density;
     return j;
 }
 
@@ -52,6 +53,7 @@ PerformanceControls controlsFromJson(const Json& j, const PerformanceControls& d
     c.fillLength = unit(j, "fillLength", d.fillLength);
     c.fillIntensity = unit(j, "fillIntensity", d.fillIntensity);
     c.fillComplexity = unit(j, "fillComplexity", d.fillComplexity);
+    c.density = unit(j, "density", d.density);
     return c;
 }
 
@@ -173,6 +175,10 @@ Json songToJson(const Song& song, const DrumMap* customMap) {
         p["fillAtEnd"] = s.params.fillAtEnd;
         p["fillPulses"] = s.params.fillPulses;
         p["crashOnEntry"] = s.params.crashOnEntry;
+        p["footing"] = footPatternId(s.params.footing);
+        p["hatOpening"] = hatOpeningId(s.params.hatOpening);
+        p["hatFoot"] = hatFootId(s.params.hatFoot);
+        p["chokes"] = s.params.chokes;
         if (s.params.hasControls) p["controls"] = controlsToJson(s.params.controls);
         o["params"] = p;
         o["generated"] = s.generated;
@@ -229,6 +235,10 @@ Song songFromJson(const Json& j, DrumMap* customMapOut, bool* hasCustomMap) {
         s.params.fillAtEnd = flag(p, "fillAtEnd", true);
         s.params.fillPulses = std::clamp(p["fillPulses"].integer(0), 0, 32);
         s.params.crashOnEntry = flag(p, "crashOnEntry", true);
+        footPatternFromId(p["footing"].string("auto"), s.params.footing);
+        hatOpeningFromId(p["hatOpening"].string("auto"), s.params.hatOpening);
+        hatFootFromId(p["hatFoot"].string("auto"), s.params.hatFoot);
+        s.params.chokes = flag(p, "chokes", false);
         if (p.has("controls")) { s.params.hasControls = true; s.params.controls = controlsFromJson(p["controls"], song.settings.controls); }
         s.generated = flag(o, "generated", false);
         s.summary = o["summary"].string("");

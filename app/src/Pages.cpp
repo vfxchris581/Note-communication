@@ -14,6 +14,7 @@
 #include "SectionInspector.h"
 #include "Theme.h"
 #include "Timeline.h"
+#include "notecomm/Editing.h"
 #include "notecomm/Genre.h"
 
 using namespace nc;
@@ -184,10 +185,45 @@ private:
 };
 
 // ================================================================== 3. Drum Control Center
+// A per-section setting shown in a drum's column; it edits the selected section and rewrites it.
+struct SectionChoice {
+    juce::String name;
+    juce::StringArray items;
+    std::function<int(const Section&)> get;
+    std::function<void(Section&, int)> set;
+    juce::String tip;
+};
+
+void editSelectedSection(AppState& state, const juce::String& name, const std::function<void(Section&)>& fn) {
+    if (!state.hasSection()) return;
+    const auto i = static_cast<size_t>(state.selectedSection);
+    state.perform(name, [i, fn](Song& s) {
+        fn(s.sections[i]);
+        Generator::generateSection(s, i);
+    });
+}
+
 class DrumColumn : public juce::Component, private juce::ChangeListener {
 public:
-    DrumColumn(NoteCommProcessor& p, TrackGroup g, std::vector<std::pair<juce::String, double PerformanceControls::*>> amounts)
+    DrumColumn(NoteCommProcessor& p, TrackGroup g, std::vector<std::pair<juce::String, double PerformanceControls::*>> amounts,
+               std::vector<SectionChoice> sectionChoices = {})
         : proc(p), group(g) {
+        for (auto& sc : sectionChoices) {
+            auto c = std::make_unique<Choice>();
+            c->def = sc;
+            dimLabel(c->label, sc.name, 12.0f);
+            c->box.addItemList(sc.items, 1);
+            c->box.setTooltip(sc.tip + " (selected section; it is rewritten at once)");
+            auto* raw = c.get();
+            c->box.onChange = [this, raw] {
+                if (refreshing || raw->box.getSelectedItemIndex() < 0) return;
+                const int v = raw->box.getSelectedItemIndex();
+                editSelectedSection(proc.state, raw->def.name, [raw, v](Section& sec) { raw->def.set(sec, v); });
+            };
+            addAndMakeVisible(c->label);
+            addAndMakeVisible(c->box);
+            choices.push_back(std::move(c));
+        }
         for (auto& [name, field] : amounts) {
             auto a = std::make_unique<Amount>();
             a->field = field;
@@ -248,6 +284,12 @@ public:
     void refresh() {
         refreshing = true;
         for (auto& a : amountRows) a->slider.setValue(proc.state.song.settings.controls.*(a->field) * 100.0, juce::dontSendNotification);
+        const bool has = proc.state.hasSection();
+        for (auto& c : choices) {
+            c->box.setEnabled(has);
+            if (has) c->box.setSelectedItemIndex(c->def.get(proc.state.song.sections[static_cast<size_t>(proc.state.selectedSection)]), juce::dontSendNotification);
+        }
+        repaint();
         for (auto& r : rows) {
             const int n = proc.state.map.noteFor(r->art);
             r->note.setText(n >= 0 ? juce::String(n) : juce::String("-"), juce::dontSendNotification);
@@ -266,6 +308,17 @@ public:
         g.drawText(juce::String(groupName(group)).toUpperCase(), r.removeFromTop(24), juce::Justification::centredLeft);
         g.setColour(theme::textDim);
         g.setFont(juce::FontOptions(11.0f));
+        if (!choices.empty()) {
+            g.setColour(theme::accent);
+            g.setFont(juce::FontOptions(11.0f, juce::Font::bold));
+            juce::String sec = "SELECTED SECTION";
+            if (proc.state.hasSection())
+                sec << ": " << (proc.state.selectedSection + 1) << ". "
+                    << sectionTypeName(proc.state.song.sections[static_cast<size_t>(proc.state.selectedSection)].type);
+            g.drawText(sec, sectionHeader, juce::Justification::centredLeft, true);
+            g.setColour(theme::textDim);
+            g.setFont(juce::FontOptions(11.0f));
+        }
         g.drawText("Sound (click to test)", soundsHeader, juce::Justification::centredLeft);
         g.drawText("Note", soundsHeader.withTrimmedRight(50), juce::Justification::centredRight);
     }
@@ -276,12 +329,22 @@ public:
             a->slider.setBounds(r.removeFromTop(24));
             r.removeFromTop(4);
         }
+        if (!choices.empty()) {
+            r.removeFromTop(4);
+            sectionHeader = r.removeFromTop(16);
+            for (auto& c : choices) {
+                c->label.setBounds(r.removeFromTop(16));
+                c->box.setBounds(r.removeFromTop(24));
+                r.removeFromTop(4);
+            }
+            r.removeFromTop(4);
+        }
         velLabel.setBounds(r.removeFromTop(16));
         testVel.setBounds(r.removeFromTop(24));
         r.removeFromTop(8);
         soundsHeader = r.removeFromTop(16);
         for (auto& row : rows) {
-            auto x = r.removeFromTop(26);
+            auto x = r.removeFromTop(24);
             row->solo.setBounds(x.removeFromRight(22).reduced(0, 2));
             x.removeFromRight(2);
             row->mute.setBounds(x.removeFromRight(22).reduced(0, 2));
@@ -291,11 +354,17 @@ public:
             row->test.setBounds(x.reduced(0, 2));
         }
     }
-    int preferredHeight() const { return 48 + static_cast<int>(amountRows.size()) * 44 + 48 + 24 + static_cast<int>(rows.size()) * 26; }
+    int preferredHeight() const {
+        return 48 + static_cast<int>(amountRows.size()) * 44 + (choices.empty() ? 0 : 24 + static_cast<int>(choices.size()) * 44) + 48 + 24 +
+               static_cast<int>(rows.size()) * 24;
+    }
 
 private:
     struct Amount { juce::Label label; juce::Slider slider; double PerformanceControls::*field; };
     struct ArtRow { Articulation art; juce::Label note; juce::TextButton test, mute{"M"}, solo{"S"}; };
+    struct Choice { SectionChoice def; juce::Label label; juce::ComboBox box; };
+    std::vector<std::unique_ptr<Choice>> choices;
+    juce::Rectangle<int> sectionHeader;
     NoteCommProcessor& proc;
     TrackGroup group;
     std::vector<std::unique_ptr<Amount>> amountRows;
@@ -306,22 +375,206 @@ private:
     bool refreshing = false;
 };
 
+// Places a run of hits on one drum in the selected section ("3 kicks on beat 1", "a 32nd snare
+// roll with a crescendo"). The notes are user notes: they play at once and survive regeneration
+// of the rest of the section's style settings until the section is regenerated.
+class HitGenerator : public juce::Component, private juce::ChangeListener {
+public:
+    explicit HitGenerator(NoteCommProcessor& p) : proc(p) {
+        for (int i = 0; i < kArticulationCount; ++i) drum.addItem(articulationName(static_cast<Articulation>(i)), i + 1);
+        drum.setSelectedId(static_cast<int>(Articulation::Kick) + 1, juce::dontSendNotification);
+        drum.setTooltip("The drum or cymbal to play");
+        const char* sp[] = {"1/4", "1/8", "1/8 triplet", "1/16", "1/16 triplet", "1/32", "1/32 triplet"};
+        for (int i = 0; i < 7; ++i) spacing.addItem(sp[i], i + 1);
+        spacing.setSelectedId(4, juce::dontSendNotification);
+        spacing.setTooltip("Distance between the hits");
+        const char* ac[] = {"No accents", "Accent every 2", "Accent every 3", "Accent every 4", "Accent every 6", "Accent every 8"};
+        for (int i = 0; i < 6; ++i) accent.addItem(ac[i], i + 1);
+        accent.setSelectedId(1, juce::dontSendNotification);
+        accent.setTooltip("Accent the first hit of every group (+14 velocity)");
+        const char* ft[] = {"Alternate, lead first", "Alternate, other first", "Right foot only", "Left foot only"};
+        for (int i = 0; i < 4; ++i) feet.addItem(ft[i], i + 1);
+        feet.setSelectedId(1, juce::dontSendNotification);
+        feet.setTooltip("Feet for kicks, hands for snare/toms (lead = the lead foot set in the kit)");
+        auto num = [](juce::Slider& sl, double lo, double hi, double v, const juce::String& tip) {
+            sl.setSliderStyle(juce::Slider::IncDecButtons);
+            sl.setTextBoxStyle(juce::Slider::TextBoxLeft, false, 40, 22);
+            sl.setRange(lo, hi, 1);
+            sl.setValue(v, juce::dontSendNotification);
+            sl.setTooltip(tip);
+        };
+        num(count, 1, 64, 3, "How many hits");
+        num(bar, 1, 64, 1, "Bar of the selected section where the first hit goes");
+        num(beat, 1, 16, 1, "Beat in that bar");
+        num(sixteenth, 0, 3, 0, "16ths after the beat (0 = on the beat, 2 = the \"and\")");
+        for (auto* sl : {&velocity, &crescendo}) {
+            sl->setSliderStyle(juce::Slider::LinearHorizontal);
+            sl->setTextBoxStyle(juce::Slider::TextBoxRight, false, 40, 20);
+        }
+        velocity.setRange(1, 127, 1);
+        velocity.setValue(110, juce::dontSendNotification);
+        velocity.setTooltip("Velocity of the hits");
+        crescendo.setRange(-60, 60, 1);
+        crescendo.setValue(0, juce::dontSendNotification);
+        crescendo.setTooltip("Velocity change from the first hit to the last (negative = decrescendo)");
+        replace.setButtonText("Replace this drum's notes there");
+        replace.setToggleState(true, juce::dontSendNotification);
+        add.setButtonText("Add Hits");
+        add.setColour(juce::TextButton::buttonColourId, theme::accent);
+        add.setTooltip("Write the hits into the selected section. They are sent to the drum instrument when the playhead reaches them.");
+        add.onClick = [this] { addHits(); };
+        const char* names[] = {"Drum", "Hits", "Spacing", "Bar", "Beat", "+16ths", "Velocity", "Accents", "Crescendo", "Feet / hands"};
+        for (const char* n : names) {
+            auto* l = labels.add(new juce::Label(n, n));
+            dimLabel(*l, n, 11.5f);
+            addAndMakeVisible(l);
+        }
+        dimLabel(status, "", 11.5f);
+        for (juce::Component* c : std::initializer_list<juce::Component*>{&drum, &count, &spacing, &bar, &beat, &sixteenth, &velocity, &accent,
+                                                                         &crescendo, &feet, &replace, &add, &status})
+            addAndMakeVisible(c);
+        proc.state.addChangeListener(this);
+        changeListenerCallback(nullptr);
+    }
+    ~HitGenerator() override { proc.state.removeChangeListener(this); }
+    void changeListenerCallback(juce::ChangeBroadcaster*) override {
+        const bool has = proc.state.hasSection();
+        add.setEnabled(has);
+        if (has) {
+            const auto i = static_cast<size_t>(proc.state.selectedSection);
+            const auto& sec = proc.state.song.sections[i];
+            bar.setRange(1, juce::jmax(1, sec.bars), 1);
+            const auto ts = proc.state.song.timeSigOf(i);
+            beat.setRange(1, juce::jmax(1, ts.num), 1);
+        }
+    }
+    void addHits() {
+        if (!proc.state.hasSection()) return;
+        const auto i = static_cast<size_t>(proc.state.selectedSection);
+        const auto ts = proc.state.song.timeSigOf(i);
+        const Tick spacings[] = {kPPQ, kEighth, kPPQ / 3, kSixteenth, kPPQ / 6, kPPQ / 8, kPPQ / 12};
+        const int everyN[] = {0, 2, 3, 4, 6, 8};
+        edit::HitRun run;
+        run.art = static_cast<Articulation>(drum.getSelectedId() - 1);
+        run.count = static_cast<int>(count.getValue());
+        run.spacing = spacings[juce::jlimit(0, 6, spacing.getSelectedId() - 1)];
+        run.start = (static_cast<Tick>(bar.getValue()) - 1) * ts.ticksPerBar() + (static_cast<Tick>(beat.getValue()) - 1) * ts.ticksPerBeatUnit() +
+                    static_cast<Tick>(sixteenth.getValue()) * kSixteenth;
+        run.velocity = static_cast<int>(velocity.getValue());
+        run.accentEvery = everyN[juce::jlimit(0, 5, accent.getSelectedId() - 1)];
+        run.crescendo = static_cast<int>(crescendo.getValue());
+        const int f = feet.getSelectedId() - 1;
+        const bool leadRight = proc.state.song.settings.leadRightFoot;
+        run.leadRight = f == 1 ? !leadRight : leadRight;
+        run.feet = f == 2 ? edit::HitRun::Feet::RightOnly : f == 3 ? edit::HitRun::Feet::LeftOnly : edit::HitRun::Feet::Alternate;
+        run.replace = replace.getToggleState();
+        const Tick len = proc.state.song.sectionLength(i);
+        size_t written = 0;
+        proc.state.perform("Add " + juce::String(run.count) + " " + articulationName(run.art) + " hits", [i, run, len, &written](Song& s) {
+            written = edit::addRun(s.sections[i].hits, run, len).size();
+        });
+        status.setText("Added " + juce::String(static_cast<int>(written)) + " " + articulationName(run.art) + " hits to " + juce::String(i + 1) + ". " +
+                           sectionTypeName(proc.state.song.sections[i].type) + ", bar " + juce::String(static_cast<int>(bar.getValue())) + " beat " +
+                           juce::String(static_cast<int>(beat.getValue())) + (written < static_cast<size_t>(run.count) ? " (the rest did not fit in the section)" : ""),
+                       juce::dontSendNotification);
+    }
+    void paint(juce::Graphics& g) override { card(g, getLocalBounds(), "HIT GENERATOR"); }
+    void resized() override {
+        auto r = getLocalBounds().reduced(12, 8).withTrimmedTop(22);
+        juce::Component* cs[] = {&drum, &count, &spacing, &bar, &beat, &sixteenth, &velocity, &accent, &crescendo, &feet};
+        const int widths[] = {170, 100, 130, 100, 100, 100, 200, 150, 200, 190};
+        // Row 1: what and where. Row 2: how it is played, then the button.
+        auto layoutRow = [&](int from, int to, juce::Rectangle<int> row) {
+            auto lab = row.removeFromTop(16);
+            auto ctl = row.removeFromTop(26);
+            for (int k = from; k < to; ++k) {
+                const int w = juce::jmin(widths[k], ctl.getWidth());
+                labels[k]->setBounds(lab.removeFromLeft(w));
+                lab.removeFromLeft(8);
+                cs[k]->setBounds(ctl.removeFromLeft(w));
+                ctl.removeFromLeft(8);
+            }
+            return ctl;
+        };
+        auto row1 = r.removeFromTop(44);
+        auto rest1 = layoutRow(0, 6, row1);
+        status.setBounds(rest1.withTrimmedLeft(10));
+        auto row2 = r.removeFromTop(44);
+        auto rest2 = layoutRow(6, 10, row2);
+        add.setBounds(rest2.removeFromRight(120));
+        rest2.removeFromRight(8);
+        replace.setBounds(rest2);
+    }
+    juce::String lastStatus() const { return status.getText(); }
+
+private:
+    NoteCommProcessor& proc;
+    juce::ComboBox drum, spacing, accent, feet;
+    juce::Slider count, bar, beat, sixteenth, velocity, crescendo;
+    juce::ToggleButton replace;
+    juce::TextButton add;
+    juce::OwnedArray<juce::Label> labels;
+    juce::Label status;
+};
+
 class DrumControlPage : public Page {
 public:
-    explicit DrumControlPage(NoteCommProcessor& p) : Page(PageId::DrumControl), proc(p), kit(p.state, ControlPanel::Kit) {
+    explicit DrumControlPage(NoteCommProcessor& p) : Page(PageId::DrumControl), proc(p), kit(p.state, ControlPanel::Kit), hitGen(p) {
         using PC = PerformanceControls;
-        columns.push_back(std::make_unique<DrumColumn>(p, TrackGroup::Kick, std::vector<std::pair<juce::String, double PC::*>>{{"Double bass", &PC::doubleBass}, {"Blast beats", &PC::blast}}));
-        columns.push_back(std::make_unique<DrumColumn>(p, TrackGroup::Snare, std::vector<std::pair<juce::String, double PC::*>>{{"Snare complexity", &PC::snareComplexity}, {"Fill intensity", &PC::fillIntensity}}));
-        columns.push_back(std::make_unique<DrumColumn>(p, TrackGroup::HiHat, std::vector<std::pair<juce::String, double PC::*>>{{"Cymbal activity", &PC::cymbalActivity}}));
-        columns.push_back(std::make_unique<DrumColumn>(p, TrackGroup::Toms, std::vector<std::pair<juce::String, double PC::*>>{{"Tom activity", &PC::tomActivity}, {"Fill frequency", &PC::fillFrequency}}));
-        columns.push_back(std::make_unique<DrumColumn>(p, TrackGroup::Cymbals, std::vector<std::pair<juce::String, double PC::*>>{{"Cymbal activity", &PC::cymbalActivity}}));
+        using Amounts = std::vector<std::pair<juce::String, double PC::*>>;
+        auto names = [](int n, auto fn) {
+            juce::StringArray a;
+            for (int i = 0; i < n; ++i) a.add(fn(i));
+            return a;
+        };
+        const auto kickNames = names(kKickPatternCount, [](int i) { return kickPatternName(static_cast<KickPattern>(i)); });
+        const auto footNames = names(kFootPatternCount, [](int i) { return footPatternName(static_cast<FootPattern>(i)); });
+        const auto fillNames = names(kFillStyleCount, [](int i) { return fillStyleName(static_cast<FillStyle>(i)); });
+        const auto openNames = names(kHatOpeningCount, [](int i) { return hatOpeningName(static_cast<HatOpening>(i)); });
+        const auto hatFootNames = names(kHatFootCount, [](int i) { return hatFootName(static_cast<HatFoot>(i)); });
+        const juce::StringArray cymbalNames{"Auto", "Hi-Hat Closed", "Hi-Hat Open", "Ride", "Ride Bell", "China", "Crash", "Stack"};
+        const juce::StringArray rateNames{"Auto", "Quarter notes", "8th notes", "16th notes"};
+        const juce::StringArray offOn{"Off", "On"};
+        std::vector<SectionChoice> kickC = {
+            {"Kick pattern", kickNames, [](const Section& s) { return static_cast<int>(s.params.kick); },
+             [](Section& s, int v) { s.params.kick = static_cast<KickPattern>(v); }, "Double-bass / kick pattern: single, double, triple-kick, gallop..."},
+            {"Feet", footNames, [](const Section& s) { return static_cast<int>(s.params.footing); },
+             [](Section& s, int v) { s.params.footing = static_cast<FootPattern>(v); }, "How the two feet share the kicks"}};
+        std::vector<SectionChoice> snareC = {
+            {"Fill style", fillNames, [](const Section& s) { return static_cast<int>(s.params.fill); },
+             [](Section& s, int v) { s.params.fill = static_cast<FillStyle>(v); }, "Snare and tom fills in this section"}};
+        std::vector<SectionChoice> hatC = {
+            {"Hi-hat opening", openNames, [](const Section& s) { return static_cast<int>(s.params.hatOpening); },
+             [](Section& s, int v) { s.params.hatOpening = static_cast<HatOpening>(v); }, "Where the hi-hat opens"},
+            {"Hi-hat foot", hatFootNames, [](const Section& s) { return static_cast<int>(s.params.hatFoot); },
+             [](Section& s, int v) { s.params.hatFoot = static_cast<HatFoot>(v); }, "Pedal chicks and foot splashes (when the left foot is free)"},
+            {"Subdivision", rateNames,
+             [](const Section& s) { const int r = s.params.cymbalRate; return r == 0 ? 0 : r == 1 ? 1 : r == 2 ? 2 : 3; },
+             [](Section& s, int v) { const int r[] = {0, 1, 2, 4}; s.params.cymbalRate = r[v]; }, "Hi-hat / ride subdivision"}};
+        std::vector<SectionChoice> tomC = {
+            {"Transition fill", offOn, [](const Section& s) { return s.params.fillAtEnd ? 1 : 0; },
+             [](Section& s, int v) { s.params.fillAtEnd = v == 1; }, "Fill into the next section"}};
+        std::vector<SectionChoice> cymC = {
+            {"Time-keeping cymbal", cymbalNames, [](const Section& s) { return static_cast<int>(s.params.cymbal); },
+             [](Section& s, int v) { s.params.cymbal = static_cast<CymbalVoice>(v); }, "Hi-hat, ride, bell, china, crash or stack"},
+            {"Choke stabs", offOn, [](const Section& s) { return s.params.chokes ? 1 : 0; },
+             [](Section& s, int v) { s.params.chokes = v == 1; }, "Grab accented crash stabs an 8th later (choke notes)"},
+            {"Crash on entry", offOn, [](const Section& s) { return s.params.crashOnEntry ? 1 : 0; },
+             [](Section& s, int v) { s.params.crashOnEntry = v == 1; }, "Crash on the section's first downbeat"}};
+        columns.push_back(std::make_unique<DrumColumn>(p, TrackGroup::Kick, Amounts{{"Double bass", &PC::doubleBass}, {"Rhythmic density", &PC::density}}, kickC));
+        columns.push_back(std::make_unique<DrumColumn>(p, TrackGroup::Snare, Amounts{{"Snare complexity", &PC::snareComplexity}, {"Blast beats", &PC::blast}}, snareC));
+        columns.push_back(std::make_unique<DrumColumn>(p, TrackGroup::HiHat, Amounts{{"Cymbal activity", &PC::cymbalActivity}}, hatC));
+        columns.push_back(std::make_unique<DrumColumn>(p, TrackGroup::Toms, Amounts{{"Tom activity", &PC::tomActivity}, {"Fill frequency", &PC::fillFrequency}}, tomC));
+        columns.push_back(std::make_unique<DrumColumn>(p, TrackGroup::Cymbals, Amounts{{"Cymbal activity", &PC::cymbalActivity}}, cymC));
         for (auto& c : columns) addAndMakeVisible(*c);
         addAndMakeVisible(kit);
+        addAndMakeVisible(hitGen);
         regen.setColour(juce::TextButton::buttonColourId, theme::accent);
         regen.setTooltip("Write the song again with these drum settings (locked sections are kept)");
         regen.onClick = [this] { proc.state.regenerateAll(); };
         addAndMakeVisible(regen);
-        dimLabel(hint, "Amount sliders shape the next generation. Test, mute and solo act on the MIDI output immediately.");
+        dimLabel(hint, "Amounts shape the next generation. Section settings rewrite the selected section at once. "
+                       "Sound buttons, mute, solo and the hit generator act on the MIDI output immediately.");
         addAndMakeVisible(hint);
     }
     void resized() override {
@@ -330,16 +583,20 @@ public:
         regen.setBounds(top.removeFromRight(200));
         hint.setBounds(top);
         r.removeFromTop(8);
-        kit.setBounds(r.removeFromRight(260));
+        hitGen.setBounds(r.removeFromBottom(124));
+        r.removeFromBottom(8);
+        kit.setBounds(r.removeFromRight(240));
         r.removeFromRight(10);
         const int w = (r.getWidth() - 8 * 4) / 5;
         for (auto& c : columns) { c->setBounds(r.removeFromLeft(w)); r.removeFromLeft(8); }
     }
+    HitGenerator& hitGenerator() { return hitGen; }
 
 private:
     NoteCommProcessor& proc;
     std::vector<std::unique_ptr<DrumColumn>> columns;
     ControlPanel kit;
+    HitGenerator hitGen;
     juce::TextButton regen{"Regenerate Song"};
     juce::Label hint;
 };
@@ -355,6 +612,24 @@ private:
 };
 
 // ================================================================== 5. MIDI Editor
+// The section inspector in a scrolling column (it is taller than small windows).
+class InspectorColumn : public juce::Component {
+public:
+    explicit InspectorColumn(AppState& s) : inspector(s) {
+        view.setViewedComponent(&inspector, false);
+        view.setScrollBarsShown(true, false);
+        addAndMakeVisible(view);
+    }
+    void resized() override {
+        view.setBounds(getLocalBounds());
+        inspector.setSize(getWidth() - (getHeight() < 820 ? view.getScrollBarThickness() : 0), juce::jmax(getHeight(), 820));
+    }
+
+private:
+    SectionInspector inspector;
+    juce::Viewport view;
+};
+
 class EditorPage : public Page {
 public:
     explicit EditorPage(NoteCommProcessor& p) : Page(PageId::Editor), timeline(p.state), grid(p.state), inspector(p.state) {
@@ -377,7 +652,7 @@ public:
 private:
     Timeline timeline;
     DrumGrid grid;
-    SectionInspector inspector;
+    InspectorColumn inspector;
 };
 
 // ================================================================== 6. MIDI Routing
@@ -605,7 +880,7 @@ private:
     NoteCommProcessor& proc;
     Timeline timeline;
     SectionTable table;
-    SectionInspector inspector;
+    InspectorColumn inspector;
     juce::Slider length;
     juce::Label lengthLabel, hint;
     juce::TextButton autoBtn{"Auto-Arrange Song"}, regenAll{"Regenerate All"};

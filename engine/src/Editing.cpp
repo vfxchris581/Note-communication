@@ -170,5 +170,58 @@ void sortKeepingSelection(std::vector<Hit>& hits, std::vector<size_t>& selection
         if (hits[i].flags & kSelMark) { hits[i].flags &= static_cast<uint16_t>(~kSelMark); selection.push_back(i); }
 }
 
+std::vector<size_t> addRun(std::vector<Hit>& hits, const HitRun& run, Tick maxTick) {
+    const int count = std::clamp(run.count, 1, 256);
+    const Tick spacing = std::max<Tick>(1, run.spacing);
+    const Tick end = std::min(maxTick, run.start + spacing * count);
+    if (run.replace) {
+        hits.erase(std::remove_if(hits.begin(), hits.end(), [&](const Hit& h) {
+                       return h.art == run.art && h.gridTick >= run.start && h.gridTick < end;
+                   }),
+                   hits.end());
+    }
+    const bool foot = run.art == Articulation::Kick || run.art == Articulation::HiHatPedal || run.art == Articulation::HiHatPedalSplash;
+    std::vector<Hit> added;
+    for (int i = 0; i < count; ++i) {
+        const Tick t = run.start + spacing * i;
+        if (t < 0 || t >= maxTick) break;
+        Hit h;
+        h.tick = h.gridTick = t;
+        h.art = run.art;
+        double v = run.velocity;
+        if (count > 1) v += static_cast<double>(run.crescendo) * i / (count - 1);
+        const bool accent = run.accentEvery > 0 && i % run.accentEvery == 0;
+        if (accent) v += run.accentBoost;
+        h.velocity = h.baseVelocity = static_cast<uint8_t>(std::clamp(static_cast<int>(std::lround(v)), 1, 127));
+        h.flags = kFlagUser | (accent ? kFlagAccent : kFlagNone);
+        h.length = kPPQ / 8;
+        const bool first = i % 2 == 0;
+        if (run.art == Articulation::Kick) {
+            switch (run.feet) {
+                case HitRun::Feet::RightOnly: h.limb = Limb::RightFoot; break;
+                case HitRun::Feet::LeftOnly: h.limb = Limb::LeftFoot; break;
+                default: h.limb = (first == run.leadRight) ? Limb::RightFoot : Limb::LeftFoot; break;
+            }
+        } else if (foot) {
+            h.limb = Limb::LeftFoot;
+        } else if (isCymbal(h.art) && !(h.art == Articulation::HiHatClosed || h.art == Articulation::HiHatTight || h.art == Articulation::HiHatOpen)) {
+            h.limb = Limb::RightHand;
+        } else {
+            h.limb = (first == run.leadRight) ? Limb::RightHand : Limb::LeftHand;
+        }
+        added.push_back(h);
+    }
+    // Replace any same-drum note at the same grid position, then insert and report positions.
+    for (const Hit& a : added)
+        hits.erase(std::remove_if(hits.begin(), hits.end(), [&](const Hit& h) { return h.art == a.art && h.gridTick == a.gridTick; }),
+                   hits.end());
+    const size_t before = hits.size();
+    hits.insert(hits.end(), added.begin(), added.end());
+    std::vector<size_t> sel;
+    for (size_t i = before; i < hits.size(); ++i) sel.push_back(i);
+    sortKeepingSelection(hits, sel);
+    return sel;
+}
+
 }  // namespace edit
 }  // namespace nc

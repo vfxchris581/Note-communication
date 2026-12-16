@@ -50,6 +50,17 @@ Changing any humanization control re-performs the existing notes (`AppState::reh
 - Playback follows the host's PPQ position (tempo changes and loops come for free) or an internal transport with a fractional-tick clock (sample-accurate, no drift).
 - State: JSON (project + map + options + parameter tree) in `getStateInformation`.
 
+## Per-drum controls (engine/src/Footwork.cpp, Editing.cpp)
+
+After a section's groove and fills are written, four post-passes apply the section's per-drum settings, before the physical model:
+
+- **Foot pattern** reassigns the generated kicks to the feet (alternating, lead on beats, doubles where a pair is playable, single foot thinned to one foot's speed with accents winning). If the left foot then plays kicks and the kit has no clutch, closed hats move to the ride.
+- **Hi-hat opening** opens hand-played hats at the chosen positions (fills and user notes untouched).
+- **Hi-hat foot** replaces the generator's pedal notes with the chosen pulse or foot splashes, skipping positions where the left foot is on the kick or (for splashes) a hand is on the hats.
+- **Chokes** add a choke note an 8th after accented crash stabs that the same hand follows with a rest.
+
+`edit::addRun` writes a run of user notes on one drum (count, spacing, start, velocity, accents, crescendo, feet/hands). User notes are never moved or removed by the physical model.
+
 ## User interface (app/src)
 
 The editor (`PluginEditor.*`) is a top bar (project, undo, transport, MIDI out with an activity light), a sidebar with the eleven numbered pages (`Pages.*`) and a status line. Pages are created on first use and keep their state.

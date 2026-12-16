@@ -45,12 +45,24 @@ KickPattern feasibleKick(const BarContext& c, KickPattern k) {
                 if (!ok(c, kSixteenth, 1.15)) { k = K::Alternating8; continue; } break;
             case K::Bursts: if (!ok(c, kSixteenth)) { k = K::Alternating8; continue; } break;
             case K::Groove: if (!ok(c, kSixteenth)) { k = K::Alternating8; continue; } break;
+            // A triple (lead-other-lead at 16th-triplet speed) asks the lead foot for two kicks a
+            // 16th-triplet pair apart; too fast for this drummer -> a gallop keeps three kicks per beat.
+            case K::Triples: if (!ok(c, k16t)) { k = K::Gallop; continue; } break;
             default: break;
         }
         break;
     }
     return k;
 }
+
+namespace {
+// One foot alone: the fastest step a single foot can keep up at this tempo and skill.
+Tick singleFootStep(const BarContext& c) {
+    for (Tick step : {kSixteenth, kEighth, kPPQ})
+        if (c.feasible(step, 1, c.limits.footPerSec)) return step;
+    return kPPQ;
+}
+}  // namespace
 
 void renderKickPattern(BarContext& c, KickPattern k, Tick from, Tick to, Rng& rng, Sink& s, int baseVel) {
     using K = KickPattern;
@@ -163,6 +175,43 @@ void renderKickPattern(BarContext& c, KickPattern k, Tick from, Tick to, Rng& rn
                 Tick pe = c.barStart + (p + 1 < pulses.size() ? pulses[p + 1] : c.meter->barTicks());
                 for (Tick t = ps; t < pe; t += levels[level])
                     if (t >= from && t < to) addKick(c, s, t, baseVel + (t == ps ? 6 : -level), t == ps ? kFlagAccent : kFlagNone);
+            }
+            break;
+        }
+        case K::Triples: {
+            // "R L R" (lead-other-lead) 16th-triplet bursts on every pulse, then a rest until the
+            // next pulse: the classic triple-kick figure. The lead foot always starts the triple.
+            const Limb lead = c.kit->doublePedal ? c.leadFoot() : Limb::RightFoot;
+            const Limb other = c.kit->doublePedal ? (lead == Limb::RightFoot ? Limb::LeftFoot : Limb::RightFoot) : Limb::RightFoot;
+            const Limb feet[3] = {lead, other, lead};
+            const auto& pulses = c.meter->pulses();
+            for (size_t p = 0; p < pulses.size(); ++p) {
+                const Tick ps = c.barStart + pulses[p];
+                const Tick pe = c.barStart + (p + 1 < pulses.size() ? pulses[p + 1] : c.meter->barTicks());
+                for (int i = 0; i < 3; ++i) {
+                    const Tick t = ps + i * k16t;
+                    if (t >= from && t < to && t < pe)
+                        s.add(t, Articulation::Kick, baseVel + (i == 0 ? 6 : -2), feet[i], i == 0 ? kFlagAccent : kFlagNone);
+                }
+            }
+            *c.nextFoot = lead;
+            break;
+        }
+        case K::SingleKick: {
+            // Single pedal: riff-locked kicks with the lead foot, never faster than one foot can play.
+            const Tick step = singleFootStep(c);
+            const Limb lead = c.kit->doublePedal ? c.leadFoot() : Limb::RightFoot;
+            const int steps = c.meter->sixteenthsPerBar();
+            Tick last = -kPPQ * 4;
+            for (int i = 0; i < steps; ++i) {
+                const Tick t = c.barStart + i * kSixteenth;
+                if (t < from || t >= to) continue;
+                const bool beat = i % 4 == 0;
+                const uint8_t m = c.style->motif.at(c.globalStep0 + i);
+                if (!beat && m == 0) continue;
+                if (t - last < step) continue;
+                s.add(t, Articulation::Kick, baseVel + (beat || m == 2 ? 6 : 0), lead, beat || m == 2 ? kFlagAccent : kFlagNone);
+                last = t;
             }
             break;
         }

@@ -70,7 +70,7 @@ USAGE
   notecomm  analyze  file.mid [--map ID|file.mdmap] [--skill LEVEL]
   notecomm  show     --project song.mdm
   notecomm  tab      --project song.mdm --section INDEX [--from-bar N] [--bars N]
-  notecomm  list     genres|grooves|blasts|kicks|fills|cymbals|maps|ops|sections
+  notecomm  list     genres|grooves|blasts|kicks|feet|hat-open|hat-foot|fills|cymbals|maps|ops|sections
   notecomm  map      export ID -o file.mdmap | validate file.mdmap | show ID
   notecomm  preset   save --name NAME -o file.mdmpreset [settings]
 
@@ -89,6 +89,7 @@ SETTINGS
 
 PART OPTIONS (groove)
   --section TYPE  --groove ID  --blast-style ID  --kick ID  --cymbal ID  --cymbal-rate 1|2|4  --fill ID
+  --feet ID (alternate, lead_on_beats, doubles, single_foot)   --hat-open ID   --hat-foot ID   --chokes
 
 EXPORT
   --map ID|FILE      superior3 (default) | ssd5 | rsdrums | gm | path to .mdmap
@@ -129,7 +130,7 @@ GenerationSettings settingsFrom(const Args& a) {
     auto& c = s.controls;
     auto u = [&](const char* k, double& v) { v = std::clamp(a.num(k, v), 0.0, 1.0); };
     u("intensity", c.intensity); u("complexity", c.grooveComplexity); u("difficulty", c.technicalDifficulty);
-    u("double-bass", c.doubleBass); u("blast-amount", c.blast); u("snare", c.snareComplexity); u("cymbals", c.cymbalActivity);
+    u("density", c.density); u("double-bass", c.doubleBass); u("blast-amount", c.blast); u("snare", c.snareComplexity); u("cymbals", c.cymbalActivity);
     u("toms-activity", c.tomActivity); u("fill-frequency", c.fillFrequency); u("fill-length", c.fillLength);
     u("fill-intensity", c.fillIntensity); u("fill-complexity", c.fillComplexity);
     if (a.has("profile")) {
@@ -157,6 +158,10 @@ SectionParams partFrom(const Args& a) {
     if (a.has("cymbal") && !cymbalVoiceFromId(a.get("cymbal"), p.cymbal)) throw std::runtime_error("unknown cymbal: " + a.get("cymbal"));
     if (a.has("fill") && !fillStyleFromId(a.get("fill"), p.fill)) throw std::runtime_error("unknown fill: " + a.get("fill"));
     p.cymbalRate = static_cast<int>(a.num("cymbal-rate", 0));
+    if (a.has("feet") && !footPatternFromId(a.get("feet"), p.footing)) throw std::runtime_error("unknown foot pattern: " + a.get("feet"));
+    if (a.has("hat-open") && !hatOpeningFromId(a.get("hat-open"), p.hatOpening)) throw std::runtime_error("unknown hi-hat opening: " + a.get("hat-open"));
+    if (a.has("hat-foot") && !hatFootFromId(a.get("hat-foot"), p.hatFoot)) throw std::runtime_error("unknown hi-hat foot: " + a.get("hat-foot"));
+    p.chokes = a.has("chokes");
     return p;
 }
 
@@ -218,6 +223,9 @@ int run(const Args& a) {
         }
         else if (what == "grooves") for (int i = 0; i < kGrooveStyleCount; ++i) std::cout << grooveStyleId(static_cast<GrooveStyle>(i)) << "\t" << grooveStyleName(static_cast<GrooveStyle>(i)) << "\n";
         else if (what == "blasts") for (int i = 0; i < kBlastStyleCount; ++i) std::cout << blastStyleId(static_cast<BlastStyle>(i)) << "\t" << blastStyleName(static_cast<BlastStyle>(i)) << "\n";
+        else if (what == "feet") for (int i = 0; i < kFootPatternCount; ++i) std::cout << footPatternId(static_cast<FootPattern>(i)) << "\t" << footPatternName(static_cast<FootPattern>(i)) << "\n";
+        else if (what == "hat-open") for (int i = 0; i < kHatOpeningCount; ++i) std::cout << hatOpeningId(static_cast<HatOpening>(i)) << "\t" << hatOpeningName(static_cast<HatOpening>(i)) << "\n";
+        else if (what == "hat-foot") for (int i = 0; i < kHatFootCount; ++i) std::cout << hatFootId(static_cast<HatFoot>(i)) << "\t" << hatFootName(static_cast<HatFoot>(i)) << "\n";
         else if (what == "kicks") for (int i = 0; i < kKickPatternCount; ++i) std::cout << kickPatternId(static_cast<KickPattern>(i)) << "\t" << kickPatternName(static_cast<KickPattern>(i)) << "\n";
         else if (what == "fills") for (int i = 0; i < kFillStyleCount; ++i) std::cout << fillStyleId(static_cast<FillStyle>(i)) << "\t" << fillStyleName(static_cast<FillStyle>(i)) << "\n";
         else if (what == "cymbals") for (int i = 0; i < 8; ++i) std::cout << cymbalVoiceId(static_cast<CymbalVoice>(i)) << "\n";

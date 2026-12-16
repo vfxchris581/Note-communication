@@ -14,8 +14,8 @@ Every requirement of the project specification, with its current state. Updated 
 | Stage | Contents | State |
 |---|---|---|
 | 1 | Engine and plug-in brought over from Metalidim 0.6 (DAW removed); humanization profiles and controls; the eleven-page interface; MIDI channel, MIDI monitor; lock-free playback hand-over and no allocation in the audio callback; CI for this repository | ✅ all tests pass on macOS, Windows and Linux in GitHub Actions; DMG and Windows installer built, installed and validated |
-| 2 | Per-drum hit control: number of hits, triple kicks, independent feet, hi-hat opening patterns and foot splashes, cymbal chokes in grooves | ⬜ next |
-| 3 | The six missing genres | ⬜ |
+| 2 | Per-drum hit control: hit generator, triple and single kicks, independent feet, hi-hat opening and foot patterns, choked stabs, rhythmic density | ✅ |
+| 3 | The six missing genres | ⬜ next |
 | 4 | Pattern library with search, filters, favorites and categories | ⬜ |
 
 ## 1. Platforms and distribution
@@ -48,6 +48,7 @@ Every requirement of the project specification, with its current state. Updated 
 | Velocity / dynamics changes reach the instrument during playback | ✅ | Test: velocity edited while playing is the one sent |
 | Humanization changes during playback | ✅ | Host automation of the profile re-performs the notes at once (test) |
 | Kick, snare, tom, hi-hat, cymbal, double-kick, blast, roll generation | ✅ | Integration and style tests |
+| Individual hit generation per drum ("generate three kick hits") | ✅ | Hit generator; plug-in test: a 4-kick run with crescendo is sent as 4 note-ons 80 → 120 |
 | Individual hit timing control | ✅ | MIDI editor, humanizer |
 | Real-time pattern editing | ✅ | Edits rebuild the playback data; picked up on the next block |
 | MIDI note mapping | ✅ | |
@@ -68,23 +69,23 @@ Every requirement of the project specification, with its current state. Updated 
 | Kick velocity / intensity, accents, ghost dynamics, humanized timing | ✅ | Humanization page + editor |
 | Double-kick speed and patterns (16ths, 32nds, triplets, gallops, bursts...) | ✅ | Per section in the inspector |
 | Alternating kicks, randomized variations | ✅ | |
-| Number of kick hits | ⬜ | Stage 2 |
-| Triple-kick patterns | ⬜ | Stage 2 |
-| Independent left/right foot patterns | 🟡 | Feet are assigned automatically and the lead foot is selectable; editing each foot's pattern is stage 2 |
+| Number of kick hits | ✅ | Hit generator (1-64 hits, any spacing) |
+| Triple-kick patterns | ✅ | *Triple-Kick Bursts* kick pattern |
+| Independent left/right foot patterns | ✅ | Per section: alternating, lead on beats, doubles, single foot; hit generator: right only / left only; single-kick pattern |
 | Snare: velocity, ghosts, accents, rolls, flams, double strokes, fills, variations | ✅ | |
 | Hi-hat: open, closed, tight, pedal | ✅ | |
-| Hi-hat foot splashes | 🟡 | Articulation exists, can be placed in the editor and is mapped; the generator does not write them yet (stage 2) |
-| Hi-hat opening patterns, subdivisions | 🟡 | Subdivision per section (cymbal rate); an opening-pattern control is stage 2 |
+| Hi-hat foot splashes | ✅ | Hi-hat foot patterns (splashes on 2 and 4 or on the "and"), pedal chicks |
+| Hi-hat opening patterns, subdivisions | ✅ | Opening patterns and subdivision per section |
 | Toms: selection, fills, fast runs, transitions, combinations, velocity | ✅ | |
 | Cymbals: crash, china, splash, ride, ride bell, accents | ✅ | |
-| Cymbal chokes | 🟡 | Written on endings; choke stabs inside grooves are stage 2 |
+| Cymbal chokes | ✅ | Endings, and choked stabs per section |
 
 ## 5. Beat generator
 
 | Requirement | State |
 |---|---|
 | Genre, BPM, time signature, section, bars, complexity, difficulty, groove intensity, humanization, velocity variation | ✅ |
-| Rhythmic density as its own control | 🟡 density follows double bass, cymbal and snare activity; no single density control yet |
+| Rhythmic density as its own control | ✅ automatable; tested to add riff-locked kicks and ghosts |
 | Grooves, verses, choruses, intros, outros, breakdowns, bridges, blasts, double kick, fills, transitions, variations | ✅ |
 | Musical phrasing (phrase roles, fills sized to the phrase and the next section) | ✅ |
 

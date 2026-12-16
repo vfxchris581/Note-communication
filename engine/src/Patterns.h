@@ -87,6 +87,14 @@ void renderCymbalLine(BarContext& c, CymbalVoice v, int perQuarter, Tick from, T
 void renderFill(BarContext& c, FillStyle f, Tick from, Tick to, Rng& rng, Sink& s, bool endsSong);
 KickPattern feasibleKick(const BarContext& c, KickPattern k);
 
+// Section post-passes for the per-drum controls (Footwork.cpp). Hits are relative to the section.
+// applyFootPattern returns true when the pattern was applied (false = Auto, nothing done).
+bool applyFootPattern(std::vector<Hit>& hits, FootPattern pattern, bool leadRight, const KitConfig& kit, const SkillLimits& lim,
+                      double bpm);
+void applyHatOpening(std::vector<Hit>& hits, HatOpening opening, const Meter& m, int bars);
+void applyHatFoot(std::vector<Hit>& hits, HatFoot foot, const Meter& m, int bars, const KitConfig& kit);
+void applyChokes(std::vector<Hit>& hits, const KitConfig& kit, Tick len);
+
 }  // namespace detail
 struct Song;
 namespace detail {

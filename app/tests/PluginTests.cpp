@@ -10,6 +10,7 @@
 #include <set>
 
 #include "../src/KitEditor.h"
+#include "notecomm/Editing.h"
 #include "../src/PluginEditor.h"
 #include "../src/PluginProcessor.h"
 #include "notecomm/Midi.h"
@@ -538,6 +539,65 @@ int main(int argc, char** argv) {
         NoteCommProcessor q;
         q.setStateInformation(mb.getData(), static_cast<int>(mb.getSize()));
         EXPECT(q.state.map.channel == 3, "MIDI channel restored from the DAW project");
+    }
+
+    // 6b. Hit generator and per-drum section settings reach the MIDI output during playback:
+    //     a 4-hit kick run with a crescendo, and a choked crash stab with the map's choke note.
+    {
+        NoteCommProcessor p;
+        p.state.generateSingleGroove(SectionType::Verse, 2);
+        p.state.perform("clear", [](Song& s) { s.sections[0].hits.clear(); });
+        edit::HitRun run;
+        run.art = Articulation::Kick;
+        run.count = 4;
+        run.start = 0;
+        run.spacing = kSixteenth;
+        run.velocity = 80;
+        run.crescendo = 40;
+        p.state.perform("run", [&](Song& s) { edit::addRun(s.sections[0].hits, run, p.state.song.sectionLength(0)); });
+        edit::HitRun stab;
+        stab.art = Articulation::Crash1;
+        stab.count = 1;
+        stab.start = kPPQ;
+        stab.velocity = 120;
+        stab.accentEvery = 1;
+        stab.accentBoost = 0;
+        p.state.perform("stab", [&](Song& s) {
+            edit::addRun(s.sections[0].hits, stab, p.state.song.sectionLength(0));
+            Hit c;
+            c.tick = c.gridTick = kPPQ + kEighth;
+            c.art = Articulation::Crash1Choke;
+            c.limb = Limb::RightHand;
+            c.velocity = c.baseVelocity = 90;
+            c.flags = kFlagUser;
+            s.sections[0].hits.push_back(c);
+            sortHits(s.sections[0].hits);
+        });
+        juce::MessageManager::getInstance()->runDispatchLoopUntil(50);
+        p.prepareToPlay(sr, block);
+        p.followHost = false;
+        p.play(0);
+        std::vector<std::pair<int, int>> got;
+        juce::AudioBuffer<float> buf(2, block);
+        const double beat = 60.0 / p.state.song.bpmOf(0);
+        for (int k = 0; k < static_cast<int>(beat * 2.0 * sr / block); ++k) {
+            juce::MidiBuffer midi;
+            p.processBlock(buf, midi);
+            for (const auto m : midi)
+                if (m.getMessage().isNoteOn()) got.push_back({m.getMessage().getNoteNumber(), m.getMessage().getVelocity()});
+        }
+        const int kick = p.state.map.noteFor(Articulation::Kick), crash = p.state.map.noteFor(Articulation::Crash1),
+                  choke = p.state.map.noteFor(Articulation::Crash1Choke);
+        std::vector<int> kv;
+        int crashes = 0, chokes = 0;
+        for (auto& [n, v] : got) {
+            if (n == kick) kv.push_back(v);
+            crashes += n == crash;
+            chokes += choke >= 0 && n == choke;
+        }
+        EXPECT(kv.size() == 4 && kv.front() == 80 && kv.back() == 120, "4-hit kick run with crescendo 80 -> 120 sent (" << kv.size() << ")");
+        EXPECT(crashes == 1, "crash stab sent");
+        EXPECT(choke < 0 || chokes == 1, "choke sent on the map's choke note " << choke);
     }
 
     // 7. Humanization profiles from the host: choosing a profile by automation sets every control,

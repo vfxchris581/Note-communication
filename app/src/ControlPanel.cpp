@@ -68,6 +68,8 @@ ControlPanel::ControlPanel(AppState& appState, int groups) : state(appState) {
     slider("Intensity", 0, 1, 0.01, [C] { return C().intensity; }, [C](double v) { C().intensity = v; });
     slider("Groove complexity", 0, 1, 0.01, [C] { return C().grooveComplexity; }, [C](double v) { C().grooveComplexity = v; });
     slider("Technical difficulty", 0, 1, 0.01, [C] { return C().technicalDifficulty; }, [C](double v) { C().technicalDifficulty = v; });
+    slider("Rhythmic density", 0, 1, 0.01, [C] { return C().density; }, [C](double v) { C().density = v; },
+           "How many notes the riff-locked parts use: sparse (0) to busy (1). Applies to the next generation.");
     slider("Double bass", 0, 1, 0.01, [C] { return C().doubleBass; }, [C](double v) { C().doubleBass = v; });
     slider("Blast beats", 0, 1, 0.01, [C] { return C().blast; }, [C](double v) { C().blast = v; });
     slider("Snare complexity", 0, 1, 0.01, [C] { return C().snareComplexity; }, [C](double v) { C().snareComplexity = v; });

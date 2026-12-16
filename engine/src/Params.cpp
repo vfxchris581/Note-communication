@@ -31,10 +31,19 @@ const char* const kBlastNames[] = {"Auto", "Traditional", "Alternate", "Bomb Bla
                                    "Kick/Snare Alternating", "Snare-Led", "Cymbal-Led", "Hammer Blast",
                                    "Technical Combination"};
 const char* const kKickIds[] = {"auto", "groove", "16", "32", "16t", "32t", "gallop", "reverse_gallop", "alt8",
-                                "bursts", "syncopated", "kick_cymbal", "variable"};
+                                "bursts", "syncopated", "kick_cymbal", "variable", "triples", "single"};
 const char* const kKickNames[] = {"Auto", "Groove Kicks", "Continuous 16ths", "32nd Notes", "16th Triplets",
                                   "32nd Triplets", "Gallop", "Reverse Gallop", "Alternating 8ths", "Bursts",
-                                  "Syncopated (riff-locked)", "Kick + Cymbal", "Variable Speed"};
+                                  "Syncopated (riff-locked)", "Kick + Cymbal", "Variable Speed", "Triple-Kick Bursts",
+                                  "Single Kick"};
+const char* const kFootIds[] = {"auto", "alternate", "lead_on_beats", "doubles", "single_foot"};
+const char* const kFootNames[] = {"Auto", "Alternating (R L R L)", "Lead Foot on Beats", "Doubles (R R L L)", "Single Foot"};
+const char* const kHatOpenIds[] = {"auto", "none", "offbeats", "bar_end", "two_bar_end", "two_and_four_and"};
+const char* const kHatOpenNames[] = {"Auto", "Always Closed", "Open on Every \"and\"", "Open at Bar End",
+                                     "Open Every 2 Bars", "Open on 2& and 4&"};
+const char* const kHatFootIds[] = {"auto", "none", "quarters", "offbeats", "splash_2_4", "splash_offbeats"};
+const char* const kHatFootNames[] = {"Auto", "None", "Pedal on Beats", "Pedal on \"and\"", "Foot Splash on 2 and 4",
+                                     "Foot Splash on \"and\""};
 const char* const kCymbalIds[] = {"auto", "hihat", "hihat_open", "ride", "ride_bell", "china", "crash", "stack"};
 const char* const kFillIds[] = {"auto", "snare_roll", "tom_run", "kick_snare", "double_bass", "16th", "32nd",
                                 "triplet", "technical", "blast_transition", "cymbal_stabs", "progressive",
@@ -59,6 +68,15 @@ bool blastStyleFromId(const std::string& s, BlastStyle& o) { return lookup(kBlas
 const char* kickPatternId(KickPattern k) { return kKickIds[static_cast<int>(k)]; }
 const char* kickPatternName(KickPattern k) { return kKickNames[static_cast<int>(k)]; }
 bool kickPatternFromId(const std::string& s, KickPattern& o) { return lookup(kKickIds, s, o); }
+const char* footPatternId(FootPattern f) { return kFootIds[static_cast<int>(f)]; }
+const char* footPatternName(FootPattern f) { return kFootNames[static_cast<int>(f)]; }
+bool footPatternFromId(const std::string& s, FootPattern& o) { return lookup(kFootIds, s, o); }
+const char* hatOpeningId(HatOpening h) { return kHatOpenIds[static_cast<int>(h)]; }
+const char* hatOpeningName(HatOpening h) { return kHatOpenNames[static_cast<int>(h)]; }
+bool hatOpeningFromId(const std::string& s, HatOpening& o) { return lookup(kHatOpenIds, s, o); }
+const char* hatFootId(HatFoot h) { return kHatFootIds[static_cast<int>(h)]; }
+const char* hatFootName(HatFoot h) { return kHatFootNames[static_cast<int>(h)]; }
+bool hatFootFromId(const std::string& s, HatFoot& o) { return lookup(kHatFootIds, s, o); }
 const char* cymbalVoiceId(CymbalVoice c) { return kCymbalIds[static_cast<int>(c)]; }
 bool cymbalVoiceFromId(const std::string& s, CymbalVoice& o) { return lookup(kCymbalIds, s, o); }
 const char* fillStyleId(FillStyle f) { return kFillIds[static_cast<int>(f)]; }

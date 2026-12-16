@@ -12,9 +12,9 @@ The generation engine is a dependency-free C++17 library shared by the plug-in, 
 
 | # | Page | What it does |
 |---|---|---|
-| 1 | Main Beat Generator | Genre, tempo, meter, skill, song length, part type and bars, complexity, difficulty, double bass, blasts, cymbals, toms, fills, humanization amount, velocity variation. Generate a song, a part, or a new take |
+| 1 | Main Beat Generator | Genre, tempo, meter, skill, song length, part type and bars, complexity, difficulty, rhythmic density, double bass, blasts, cymbals, toms, fills, humanization amount, velocity variation. Generate a song, a part, or a new take |
 | 2 | Genre Selection | 16 genres with their own grooves, blasts, double bass, fills, tempo range, feel and song form |
-| 3 | Drum Control Center | Kick, snare, hi-hat, toms and cymbals each in their own column: how much they are used, a test button per sound, mute, solo and the MIDI note it sends; kit configuration (toms, double pedal, china, splash, stack, clutch, lead foot) |
+| 3 | Drum Control Center | Kick, snare, hi-hat, toms and cymbals each in their own column: how much they are used, the selected section's settings for that drum (kick pattern incl. triple and single kick, feet, hi-hat opening and foot splashes, subdivision, fills, choked stabs), a test button per sound, mute, solo and its MIDI note; a **hit generator** (any drum, 1-64 hits, spacing, start, velocity, accents, crescendo, feet); kit configuration |
 | 4 | Humanization | Six drummer profiles, an amount from 0 to 100 %, and 13 independent controls: tightness, timing drift, groove feel, velocity variation, accent strength, ghost notes, intensity, kick consistency, snare consistency, hi-hat articulation, cymbal accents, flam width, roll crescendo. Live performance preview |
 | 5 | MIDI Editor | Drum lanes with velocity lane: select, move, add, delete, copy/paste, change velocity and timing, quantize with strength, grid resolution, humanize selection, mute/solo lanes, undo |
 | 6 | MIDI Routing | MIDI output on/off, channel 1-16, drum map, DAW transport and tempo sync, loop, and a live monitor of every note sent |
@@ -59,6 +59,7 @@ macOS universal binary: add `-DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"`. Local JU
 ```bash
 notecomm song --genre death --bpm 210 --skill pro --profile technical_metal -o song.mid --project song.mdm --map superior3
 notecomm groove --genre black --groove blast --blast-style gravity --bars 8 -o blast.mid
+notecomm groove --genre death --groove doublebass --kick triples --feet alternate --hat-foot quarters --chokes -o triples.mid
 notecomm fill --genre techdeath --fill technical --beats 4 --map ssd5 -o fill.mid
 notecomm regen --project song.mdm --section 3 --op heavier -o song.mid
 notecomm analyze song.mid --map superior3 --skill pro        # statistics + playability check

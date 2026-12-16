@@ -57,12 +57,59 @@ bool blastStyleFromId(const std::string& s, BlastStyle& out);
 
 enum class KickPattern : uint8_t {
     Auto, Groove, Straight16, Straight32, Triplet16, Triplet32, Gallop, ReverseGallop, Alternating8,
-    Bursts, Syncopated, KickCymbal, VariableSpeed, Count
+    Bursts, Syncopated, KickCymbal, VariableSpeed,
+    Triples,      // three-kick bursts (16th triplet, lead-other-lead) on the pulses
+    SingleKick,   // single pedal: riff-locked kicks with one foot only
+    Count
 };
 constexpr int kKickPatternCount = static_cast<int>(KickPattern::Count);
 const char* kickPatternId(KickPattern k);
 const char* kickPatternName(KickPattern k);
 bool kickPatternFromId(const std::string& s, KickPattern& out);
+
+// How the two feet share the kicks of a section (independent left/right foot patterns).
+enum class FootPattern : uint8_t {
+    Auto,          // generator decides (alternating streams, lead foot on accents)
+    Alternate,     // R L R L ... starting with the lead foot
+    LeadOnBeats,   // lead foot on every beat, the other foot fills in between
+    Doubles,       // R R L L ... (heel-toe style pairs)
+    SingleFoot,    // lead foot only (thinned where one foot cannot keep up)
+    Count
+};
+constexpr int kFootPatternCount = static_cast<int>(FootPattern::Count);
+const char* footPatternId(FootPattern f);
+const char* footPatternName(FootPattern f);
+bool footPatternFromId(const std::string& s, FootPattern& out);
+
+// Where the hi-hat opens in a hi-hat groove.
+enum class HatOpening : uint8_t {
+    Auto,          // generator decides (pickups into phrase changes)
+    None,          // always closed
+    Offbeats,      // open on every "and"
+    BarEnd,        // open on the last 8th of every bar
+    TwoBarEnd,     // open on the last 8th of every second bar
+    Beat4And,      // open on the "and" of the last beat of every bar and on beat 2 "and"
+    Count
+};
+constexpr int kHatOpeningCount = static_cast<int>(HatOpening::Count);
+const char* hatOpeningId(HatOpening h);
+const char* hatOpeningName(HatOpening h);
+bool hatOpeningFromId(const std::string& s, HatOpening& out);
+
+// What the left foot plays on the hi-hat pedal (when it is not playing the kick).
+enum class HatFoot : uint8_t {
+    Auto,          // generator decides (pedal pulse under ride and blast parts)
+    None,
+    Quarters,      // pedal "chick" on every beat
+    Offbeats,      // pedal "chick" on every "and"
+    SplashTwoFour, // foot splash on beats 2 and 4
+    SplashOffbeats,// foot splash on every "and"
+    Count
+};
+constexpr int kHatFootCount = static_cast<int>(HatFoot::Count);
+const char* hatFootId(HatFoot h);
+const char* hatFootName(HatFoot h);
+bool hatFootFromId(const std::string& s, HatFoot& out);
 
 enum class CymbalVoice : uint8_t { Auto, HiHatClosed, HiHatOpen, Ride, RideBell, China, Crash, Stack, Count };
 const char* cymbalVoiceId(CymbalVoice c);
@@ -91,6 +138,7 @@ struct PerformanceControls {
     double fillLength = 0.5;
     double fillIntensity = 0.6;
     double fillComplexity = 0.5;
+    double density = 0.5;            // rhythmic density: how many notes the riff-locked parts use
 };
 
 // Named drummer characters. Choosing one sets every humanization control below except the
@@ -141,6 +189,10 @@ struct SectionParams {
     bool fillAtEnd = true;           // transition fill at the end of the section
     int fillPulses = 0;              // length of the end fill in felt beats (0 = automatic)
     bool crashOnEntry = true;        // crash on the first downbeat
+    FootPattern footing = FootPattern::Auto;
+    HatOpening hatOpening = HatOpening::Auto;
+    HatFoot hatFoot = HatFoot::Auto;
+    bool chokes = false;             // choke accented crash/china stabs that are followed by a rest
     bool hasControls = false;        // if true, `controls` overrides the song controls
     PerformanceControls controls;
 };
