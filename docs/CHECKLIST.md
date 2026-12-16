@@ -13,7 +13,7 @@ Every requirement of the project specification, with its current state. Updated 
 
 | Stage | Contents | State |
 |---|---|---|
-| 1 | Engine and plug-in brought over from Metalidim 0.6 (DAW removed); humanization profiles and controls; the eleven-page interface; MIDI channel, MIDI monitor; lock-free playback hand-over and no allocation in the audio callback; CI for this repository | ✅ local build and all tests pass on Linux. First GitHub Actions run (macOS, Windows) pending |
+| 1 | Engine and plug-in brought over from Metalidim 0.6 (DAW removed); humanization profiles and controls; the eleven-page interface; MIDI channel, MIDI monitor; lock-free playback hand-over and no allocation in the audio callback; CI for this repository | ✅ all tests pass on macOS, Windows and Linux in GitHub Actions; DMG and Windows installer built, installed and validated |
 | 2 | Per-drum hit control: number of hits, triple kicks, independent feet, hi-hat opening patterns and foot splashes, cymbal chokes in grooves | ⬜ next |
 | 3 | The six missing genres | ⬜ |
 | 4 | Pattern library with search, filters, favorites and categories | ⬜ |
@@ -22,10 +22,10 @@ Every requirement of the project specification, with its current state. Updated 
 
 | Requirement | State | Notes |
 |---|---|---|
-| VST3 plug-in, macOS (Apple Silicon + Intel) | 🟡 | Universal build configured in `macos-dmg.yml`; first CI run pending |
-| VST3 plug-in, Windows 10/11 | 🟡 | `windows-installer.yml`; first CI run pending |
-| macOS DMG with correct install locations | 🟡 | DMG has *Applications* and *VST3 Plug-Ins* links; CI mounts it, installs the VST3 and runs pluginval. First run pending |
-| Windows installer (EXE) | 🟡 | Inno Setup; installs the VST3 to `Common Files\VST3`; CI installs silently, runs pluginval on the installed VST3 and uninstalls. First run pending |
+| VST3 plug-in, macOS (Apple Silicon + Intel) | ✅ | Universal binary (arm64 + x86_64 checked with lipo); pluginval passes |
+| VST3 plug-in, Windows 10/11 | ✅ | x64 build; pluginval passes (Windows Server runner, not yet run on a desktop Windows 10/11 by a person) |
+| macOS DMG with correct install locations | ✅ | DMG has *Applications* and *VST3 Plug-Ins* links; CI mounts it, installs the VST3 and runs pluginval |
+| Windows installer (EXE) | ✅ | Inno Setup; installs the VST3 to `Common Files\VST3`; CI installs silently, runs pluginval on the installed VST3 and uninstalls |
 | Standalone application | ✅ | JUCE standalone of the same processor and editor |
 | Code signing / notarization preparation | 🟡 | Workflows sign and notarize when the secrets in [SIGNING.md](SIGNING.md) exist; no certificate configured yet |
 | Versioned GitHub releases with installers | 🟡 | `release.yml` on a `vX.Y.Z` tag; no release published yet |
@@ -154,7 +154,7 @@ Every requirement of the project specification, with its current state. Updated 
 | Thread-safe parameter updates | ✅ | Parameters are read on the message thread; the audio thread only sees immutable playback data |
 | Reliable ordering, host sync, no stuck notes | ✅ | |
 | Fast double kick and blasts without missing events | ✅ | Tested up to the engine's tempo extremes |
-| pluginval strictness 5 | 🟡 | Configured for all three platforms; first run pending |
+| pluginval strictness 5 | ✅ | Passes on macOS, Windows and Linux, and on the VST3 installed from the DMG and the Windows installer |
 
 ## 14-17. Repository, tests, installers, rules
 
@@ -162,5 +162,5 @@ Every requirement of the project specification, with its current state. Updated 
 |---|---|
 | Modular repository (engine, MIDI, genres, humanization, routing, mapping, editor, arranger, presets, UI, export, tests, installers, docs) | ✅ |
 | Automated tests for the critical functions | ✅ engine unit + integration, CLI, plug-in tests; see [TESTING.md](TESTING.md) |
-| macOS and Windows builds in CI | 🟡 first run pending |
+| macOS and Windows builds in CI | ✅ |
 | Tested with real DAWs and drum instruments | 👤 not yet |
